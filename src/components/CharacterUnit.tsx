@@ -77,7 +77,7 @@ export function CharacterUnit({
       transition={{ duration: 0.35 }}
       className={cn(
         'group relative w-full min-w-0 select-none rounded-xl border bg-abyss-900/70 transition-all duration-200',
-        compact ? 'p-1.5' : 'p-2',
+        compact ? 'p-1' : 'p-2',
         char.role === 'main' ? 'border-aurum-400/50' : 'border-white/10',
         targetable && 'cursor-pointer hover:border-aurum-300/80 hover:shadow-gold',
         selected && 'ring-2 ring-aurum-300 shadow-gold scale-[1.02]',
@@ -92,7 +92,7 @@ export function CharacterUnit({
           ★ Chính
         </div>
       )}
-      {!hideHeader && (
+      {!hideHeader && !compact && (
         <div className="mb-1 flex items-center justify-between gap-1">
           <span className={cn('truncate text-[10px] font-semibold uppercase tracking-wider', char.side === 'p1' ? 'text-soul-300' : 'text-rose-300')}>
             {ROLE_SHORT[char.role]}
@@ -115,6 +115,18 @@ export function CharacterUnit({
           className="h-full w-full"
           imgClassName={char.side === 'p2' ? '' : ''}
         />
+        {compact && (
+          <div className="absolute inset-x-1 top-1 z-10 flex items-start justify-between gap-1">
+            <span className={cn('rounded bg-black/55 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wider backdrop-blur', char.side === 'p1' ? 'text-soul-200' : 'text-rose-200')}>
+              {ROLE_SHORT[char.role]}
+            </span>
+            {char.inBattle && char.shield > 0 && (
+              <span className="rounded-full border border-sky-400/50 bg-sky-500/25 px-1 py-0.5 text-[9px] font-bold text-sky-100 backdrop-blur">
+                ◈ {char.shield}
+              </span>
+            )}
+          </div>
+        )}
         <div className="absolute inset-x-0 bottom-0 flex items-end justify-between px-1.5 pb-1">
           <span className="max-w-[70%] truncate font-display text-[11px] font-bold text-white drop-shadow">
             {data.name}
@@ -161,7 +173,7 @@ export function CharacterUnit({
         )}
       </div>
 
-      <div className={cn('mt-1.5 space-y-1', compact && 'mt-1')}>
+      <div className={cn('space-y-1', compact && 'mt-0.5 space-y-0.5')}>
         <div className="stat-bar">
           <motion.div
             className={cn('h-full rounded-full bg-gradient-to-r', dead ? 'from-slate-600 to-slate-500' : tone.bar)}
@@ -178,10 +190,10 @@ export function CharacterUnit({
             {char.milkteaLinked && <span className="text-amber-300">🧋</span>}
           </div>
         </div>
-        {statuses.length > 0 && (
-          <div className="flex flex-wrap gap-1 pt-0.5">
+        {(statuses.length > 0 || compact) && (
+          <div className={cn('flex flex-wrap gap-1', compact && 'h-[14px] flex-nowrap overflow-hidden')}>
             {statuses.map((s) => (
-              <span key={s.label} className={cn('rounded bg-white/[0.06] px-1 py-0.5 text-[9px] font-semibold', s.color)}>
+              <span key={s.label} className={cn('rounded bg-white/[0.06] px-1 py-0.5 font-semibold', compact ? 'text-[8px]' : 'text-[9px]', s.color)}>
                 {s.label}
               </span>
             ))}
