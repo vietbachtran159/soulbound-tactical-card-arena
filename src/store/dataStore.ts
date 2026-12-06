@@ -87,9 +87,17 @@ export function buildGameData(state: Pick<DataStore, 'overrides' | 'extraCharact
     ...CARDS.map((c) => ({ ...c, ...(state.overrides.cards[c.id] ?? {}) })),
     ...state.extraCards.map((c) => ({ ...c, ...(state.overrides.cards[c.id] ?? {}) })),
   ];
+  const curve = state.overrides.rules.spCurve ?? DEFAULT_RULES.spCurve;
   const rules: RulesConfig = {
     ...DEFAULT_RULES,
     ...state.overrides.rules,
+    spCurve: [
+      curve[0] ?? DEFAULT_RULES.spCurve[0],
+      curve[1] ?? DEFAULT_RULES.spCurve[1],
+      curve[2] ?? DEFAULT_RULES.spCurve[2],
+      curve[3] ?? DEFAULT_RULES.spCurve[3],
+      curve[4] ?? DEFAULT_RULES.spCurve[4],
+    ],
     reviveTurns: {
       ...DEFAULT_RULES.reviveTurns,
       ...(state.overrides.rules.reviveTurns ?? {}),

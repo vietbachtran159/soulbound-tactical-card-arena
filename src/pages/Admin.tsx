@@ -371,13 +371,24 @@ function RulesAdmin({ data, flash }: { data: ReturnType<typeof useGameData>; fla
         <NumField label="HP người chơi" value={r.playerHp} onChange={(v) => set({ playerHp: v })} hint="Mặc định 30" />
         <NumField label="Giới hạn SP cơ bản" value={r.spCap} onChange={(v) => set({ spCap: v })} hint="Diễm Hoa nâng lên 10" />
         <NumField label="HP Trà Yên" value={r.marchHp} onChange={(v) => set({ marchHp: v })} hint="Đang chờ xác nhận" />
-        <NumField label="SP lượt đầu (người trước)" value={r.firstTurnSp} onChange={(v) => set({ firstTurnSp: v })} />
-        <NumField label="SP người đi sau" value={r.secondTurnSp} onChange={(v) => set({ secondTurnSp: v })} />
-        <NumField label="SP mỗi lượt" value={r.spPerTurn} onChange={(v) => set({ spPerTurn: v })} />
+        {r.spCurve.map((v, i) => (
+          <NumField
+            key={i}
+            label={i < 4 ? `SP lượt ${i + 1}` : 'SP từ lượt 5'}
+            value={v}
+            hint={i === 0 ? 'Mặc định 2/3/4/5/6' : undefined}
+            onChange={(next) => {
+              const curve = [...r.spCurve] as [number, number, number, number, number];
+              curve[i] = next;
+              set({ spCurve: curve });
+            }}
+          />
+        ))}
         <NumField label="Rút đầu trận" value={r.handDrawStart} onChange={(v) => set({ handDrawStart: v })} />
         <NumField label="Rút mỗi lượt" value={r.drawPerTurn} onChange={(v) => set({ drawPerTurn: v })} />
         <NumField label="Chi phí thay nhân vật" value={r.swapCost} onChange={(v) => set({ swapCost: v })} />
-        <NumField label="Số bản mỗi thẻ" value={r.cardCopies} onChange={(v) => set({ cardCopies: v })} hint="Mặc định 3" />
+        <NumField label="Deck tối đa" value={r.deckMax} onChange={(v) => set({ deckMax: v })} hint="Mặc định 40" />
+        <NumField label="Bản sao mỗi lá" value={r.copyMax} onChange={(v) => set({ copyMax: v })} hint="Mặc định 3" />
         <NumField label="Nâng cấp lượt 1" value={r.upgradeTurns[0]} onChange={(v) => set({ upgradeTurns: [v, r.upgradeTurns[1]] })} />
         <NumField label="Nâng cấp lượt 2" value={r.upgradeTurns[1]} onChange={(v) => set({ upgradeTurns: [r.upgradeTurns[0], v] })} />
         <NumField label="Nâng cấp +HP" value={r.upgradeHp} onChange={(v) => set({ upgradeHp: v })} />

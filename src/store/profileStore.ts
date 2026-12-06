@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { BattleMode, Difficulty } from '../engine/types';
+import type { BattleMode, DeckCounts, Difficulty } from '../engine/types';
 
 export interface UserTeam {
   main: string;
@@ -11,7 +11,10 @@ export interface UserTeam {
 
 export interface StoredProfile {
   team: UserTeam;
-  deckChoices: Record<string, string[]>;
+  /** Số bản của từng Card ID trong Deck Builder. */
+  deck?: DeckCounts;
+  /** Dữ liệu v1.1 — chỉ dùng để chuyển đổi sang `deck`. */
+  deckChoices?: Record<string, string[]>;
   opponentTeam: string[];
   wins: number;
   losses: number;
@@ -51,8 +54,7 @@ interface ProfileStore {
   logout: () => void;
   updateTeam: (team: UserTeam) => void;
   setOpponentTeam: (team: string[]) => void;
-  toggleDeckCard: (charId: string, cardId: string, allIds: string[]) => void;
-  resetDeck: (charId: string) => void;
+  setDeck: (counts: DeckCounts) => void;
   recordBattle: (record: BattleRecord) => void;
   clearHistory: () => void;
   resetProgress: () => void;
@@ -69,7 +71,6 @@ export const DEFAULT_OPPONENT_TEAM = ['march7', 'seraphine', 'hanabi', 'danheng'
 
 const defaultProfile = (): StoredProfile => ({
   team: { ...DEFAULT_TEAM },
-  deckChoices: {},
   opponentTeam: [...DEFAULT_OPPONENT_TEAM],
   wins: 0,
   losses: 0,
@@ -164,31 +165,17 @@ export const useProfileStore = create<ProfileStore>()(
           if (!id) return {};
           return { profiles: { ...s.profiles, [id]: { ...ensureProfile(s.profiles, id), opponentTeam: team } } };
         }),
-      toggleDeckCard: (charId, cardId, allIds) =>
+      setDeck: (counts) =>
         set((s) => {
           const id = s.current;
           if (!id) return {};
           const p = ensureProfile(s.profiles, id);
-          const current = p.deckChoices[charId] ?? allIds;
-          const next = current.includes(cardId)
-            ? current.filter((c) => c !== cardId)
-            : [...current, cardId];
-          if (next.length === 0) return {};
-          return {
-            profiles: {
-              ...s.profiles,
-              [id]: { ...p, deckChoices: { ...p.deckChoices, [charId]: next } },
-            },
-          };
-        }),
-      resetDeck: (charId) =>
-        set((s) => {
-          const id = s.current;
-          if (!id) return {};
-          const p = ensureProfile(s.profiles, id);
-          const next = { ...p.deckChoices };
-          delete next[charId];
-          return { profiles: { ...s.profiles, [id]: { ...p, deckChoices: next } } };
+          const clean: DeckCounts = {};
+          for (const [cardId, raw] of Object.entries(counts)) {
+            const qty = Math.floor(Number(raw));
+            if (Number.isFinite(qty) && qty > 0) clean[cardId] = qty;
+          }
+          return { profiles: { ...s.profiles, [id]: { ...p, deck: clean, deckChoices: undefined } } };
         }),
       recordBattle: (record) =>
         set((s) => {

@@ -61,7 +61,7 @@ export function Rules() {
           </RuleCard>
 
           <RuleCard id="doi-hinh" title="Đội hình">
-            <p>Mỗi đội gồm 1 <b className="text-white">nhân vật chính</b>, 2 <b className="text-white">hỗ trợ</b> và 1 <b className="text-white">dự bị</b>. Mỗi nhân vật có HP, ATK, skill và bộ bài riêng 10 thẻ (mỗi thẻ {r.cardCopies} bản).</p>
+            <p>Mỗi đội gồm 1 <b className="text-white">nhân vật Chính</b>, 2 <b className="text-white">hỗ trợ</b> và 1 <b className="text-white">dự bị</b>. Mỗi nhân vật có HP, ATK, skill và bộ bài riêng 10 thẻ; Deck Builder giới hạn <b className="text-white">{r.deckMax} lá</b> cho cả đội và <b className="text-white">{r.copyMax} bản/lá</b>.</p>
             <ul className="list-inside list-disc space-y-1">
               <li>Nhân vật chính hưởng skill đặc biệt (nội tại chính).</li>
               <li>Hỗ trợ vẫn dùng bài và nội tại riêng, nhưng không hưởng skill chính.</li>
@@ -72,20 +72,25 @@ export function Rules() {
 
           <RuleCard id="luot-sp" title="Lượt & SP (Skill Points)">
             <ul className="list-inside list-disc space-y-1">
-              <li>Người đi trước nhận <b className="text-white">{r.firstTurnSp} SP</b> ở lượt đầu; người đi sau bắt đầu với <b className="text-white">{r.secondTurnSp} SP</b>.</li>
-              <li>Mỗi lượt tăng thêm <b className="text-white">{r.spPerTurn} SP</b>. Giới hạn cơ bản <b className="text-white">{r.spCap} SP</b>.</li>
-              <li>Diễm Hoa nâng giới hạn SP lên <b className="text-white">10</b> khi có mặt trên sân, đồng thời hồi thêm SP mỗi lượt (2 SP từ lượt 5).</li>
-              <li>Thẻ tiêu hao 0–6 SP. Thay nhân vật dự bị tốn <b className="text-white">{r.swapCost} SP</b>. Không thể dùng bài khi không đủ SP.</li>
+              <li>
+                Mỗi người chơi bắt đầu lượt của mình với SP cơ bản theo lượt: <b className="text-white">{r.spCurve.join(' → ')}</b>
+                {' '}(lượt 1→5; từ lượt 6 dùng mức cuối).
+              </li>
+              <li>SP thừa bị <b className="text-white">xóa khi kết thúc lượt</b>; không cộng dồn sang lượt sau và không bao giờ âm.</li>
+              <li>Giới hạn cơ bản <b className="text-white">{r.spCap} SP</b>. Diễm Hoa nâng giới hạn lên <b className="text-white">10</b> khi có mặt trên sân, đồng thời hồi thêm 1 SP mỗi lượt (2 SP từ lượt 5).</li>
+              <li>SP do hiệu ứng tạo ra (bài, nội tại, next-turn) tuân thủ giới hạn hiện tại và cũng bị xóa nếu còn thừa.</li>
+              <li>Thẻ tiêu hao 0–6 SP. Thay nhân vật Chính tốn <b className="text-white">{r.swapCost} SP</b>. Không thể dùng bài khi không đủ SP.</li>
               <li>Mỗi lượt chỉ được thực hiện <b className="text-white">một lần tấn công</b>.</li>
             </ul>
           </RuleCard>
 
           <RuleCard id="bo-bai" title="Bộ bài">
             <ul className="list-inside list-disc space-y-1">
-              <li>Deck ban đầu gồm 3 nhân vật đang tham chiến × 10 thẻ × {r.cardCopies} bản = <b className="text-white">{30 * r.cardCopies} lá</b>. Bộ bài dự bị chưa vào Deck.</li>
+              <li>Deck Builder giới hạn <b className="text-white">{r.deckMax} lá</b> cho cả 4 nhân vật và <b className="text-white">{r.copyMax} bản</b> cho mỗi Card ID; phải có ít nhất 1 lá.</li>
+              <li>Khi vào trận, chỉ 3 nhân vật trên sân được xáo vào Deck. Bài của dự bị chờ sẵn (sideboard) và chỉ được thêm khi thay nhân vật.</li>
+              <li>Trận mới bị chặn nếu Deck vượt giới hạn, có lá không tồn tại, bị vô hiệu hóa hoặc thuộc nhân vật không có trong đội.</li>
               <li>Rút ngẫu nhiên <b className="text-white">{r.handDrawStart} lá</b> khi bắt đầu; mỗi lượt (kể cả lượt đầu) rút thêm <b className="text-white">{r.drawPerTurn} lá</b>.</li>
               <li>Không giới hạn số lá trên tay. Bài đã sử dụng đi vào <b className="text-white">Mộ (Graveyard)</b>.</li>
-              <li>Bài của nhân vật đã bị hạ gục không thể sử dụng cho tới khi hồi sinh.</li>
             </ul>
           </RuleCard>
 
@@ -120,21 +125,23 @@ export function Rules() {
           <RuleCard id="nang-cap" title="Nâng cấp">
             <ul className="list-inside list-disc space-y-1">
               <li>Nhận 1 điểm nâng cấp ở lượt <b className="text-white">{r.upgradeTurns[0]}</b> và lượt <b className="text-white">{r.upgradeTurns[1]}</b>.</li>
-              <li>Chọn một nhân vật còn sống trên sân: <b className="text-white">+{r.upgradeHp} HP, +{r.upgradeAtk} ATK</b> (vĩnh viễn, giữ sau hồi sinh).</li>
-              <li>Nhân vật đó trở thành nhân vật chính; nhân vật chính cũ chuyển về vị trí hỗ trợ của người được nâng cấp.</li>
-              <li>Có thể nâng cấp cùng một nhân vật hai lần (tổng +4/+4). Nhân vật chính mới nhận skill chính tương ứng.</li>
+              <li>Chọn một nhân vật còn sống trên sân và <b className="text-white">chưa từng được nâng cấp</b>: +{r.upgradeHp} HP, +{r.upgradeAtk} ATK vĩnh viễn.</li>
+              <li>Mở khóa vĩnh viễn <b className="text-white">trạng thái Nhân vật chính</b> và skill chính của nhân vật đó; vị trí hiện tại không đổi.</li>
+              <li>Mỗi nhân vật chỉ nhận nâng cấp này một lần. Hai điểm ở lượt {r.upgradeTurns[0]} và {r.upgradeTurns[1]} có thể dùng cho hai nhân vật khác nhau.</li>
+              <li>Chỉ số, trạng thái Chính và skill đã mở khóa được giữ khi gục, hồi sinh, xuống Dự bị và trở lại sân.</li>
             </ul>
           </RuleCard>
 
-          <RuleCard id="thay-nhan-vat" title="Thay nhân vật dự bị">
-            <p>Chi phí <b className="text-white">{r.swapCost} SP</b>. Quy trình:</p>
+          <RuleCard id="thay-nhan-vat" title="Thay nhân vật Chính">
+            <p>Chỉ được thay <b className="text-white">nhân vật Chính hiện tại</b> bằng nhân vật dự bị, chi phí <b className="text-white">{r.swapCost} SP</b>. Dự bị vào vị trí Chính, nhân vật cũ xuống Dự bị.</p>
             <ol className="list-inside list-decimal space-y-1">
               <li>Thu hồi toàn bộ bài trên tay (đưa trở lại Deck).</li>
-              <li>Loại các lá còn lại của nhân vật bị thay khỏi Deck; bài đã dùng giữ nguyên trong Mộ.</li>
-              <li>Đưa {10 * r.cardCopies} lá của nhân vật dự bị vào Deck và xáo trộn.</li>
+              <li>Loại các lá chưa dùng của nhân vật bị thay khỏi Deck; bài đã dùng giữ nguyên trong Mộ.</li>
+              <li>Đưa các bản đã cấu hình của nhân vật dự bị vào Deck và xáo trộn.</li>
               <li>Rút lại đúng số lá đã thu hồi.</li>
             </ol>
-            <p className="text-xs text-slate-500">Nếu toàn bộ nhân vật trên sân đã gục, dự bị được tự động tung vào sân miễn phí vào đầu lượt kế tiếp.</p>
+            <p>Nhân vật cũ giữ nguyên chỉ số vĩnh viễn, trạng thái Nhân vật chính, skill đã mở khóa, nâng cấp và trạng thái hồi sinh. Nhân vật dự bị vào Chính kích hoạt skill theo vị trí nhưng không tự nhận +{r.upgradeHp}/+{r.upgradeAtk}.</p>
+            <p className="text-xs text-slate-500">Nếu tổng Deck sau khi thay vượt {r.deckMax} lá hoặc {r.copyMax} bản/lá, hệ thống báo lỗi rõ ràng và không thực hiện thay. Khi toàn bộ nhân vật trên sân đã gục, dự bị được tung vào sân miễn phí vào đầu lượt kế tiếp.</p>
           </RuleCard>
 
           <RuleCard id="hieu-ung" title="Hiệu ứng & trạng thái">
@@ -179,6 +186,7 @@ export function Rules() {
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Giới hạn SP cơ bản</p><p className="font-bold text-slate-200">{r.spCap}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Nâng cấp lượt</p><p className="font-bold text-slate-200">{r.upgradeTurns.join(' & ')}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Chi phí thay nhân vật</p><p className="font-bold text-slate-200">{r.swapCost} SP</p></div>
+              <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Giới hạn Deck / bản sao</p><p className="font-bold text-slate-200">{r.deckMax} / {r.copyMax}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Sát thương dư → HP người chơi</p><p className="font-bold text-slate-200">{r.overkillToPlayer ? 'Bật' : 'Tắt'}</p></div>
             </div>
           </RuleCard>

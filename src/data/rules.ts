@@ -3,16 +3,15 @@ import type { RulesConfig } from '../engine/types';
 export const DEFAULT_RULES: RulesConfig = {
   playerHp: 30,
   spCap: 8,
-  firstTurnSp: 2,
-  secondTurnSp: 2,
-  spPerTurn: 1,
+  spCurve: [2, 3, 4, 5, 6],
   handDrawStart: 5,
   drawPerTurn: 1,
   upgradeTurns: [3, 5],
   upgradeHp: 2,
   upgradeAtk: 2,
   swapCost: 2,
-  cardCopies: 3,
+  deckMax: 40,
+  copyMax: 3,
   reviveTurns: { upTo2: 2, upTo4: 3, upTo6: 4, else: 5 },
   marchHp: 9,
   overkillToPlayer: true,
@@ -22,9 +21,7 @@ export const DEFAULT_RULES: RulesConfig = {
 export const SANDBOX_RULES: RulesConfig = {
   ...DEFAULT_RULES,
   spCap: 99,
-  firstTurnSp: 10,
-  secondTurnSp: 10,
-  spPerTurn: 10,
+  spCurve: [10, 10, 10, 10, 10],
   upgradeTurns: [1, 2],
 };
 
@@ -47,7 +44,12 @@ export const PENDING_RULES = [
   {
     key: 'swap',
     title: 'Điều kiện thay nhân vật dự bị',
-    note: 'Thay một nhân vật đang tham chiến bằng nhân vật dự bị, tiêu hao 2 SP. Bài trên tay của nhân vật bị thay được thu hồi và rút lại từ bộ bài mới.',
+    note: 'Chỉ thay nhân vật Chính hiện tại bằng nhân vật dự bị, tiêu hao 2 SP. Dự bị vào vị trí Chính; nhân vật cũ xuống Dự bị và giữ nâng cấp, trạng thái cùng trạng thái hồi sinh. Bài trên tay được thu hồi và rút lại từ bộ bài mới.',
+  },
+  {
+    key: 'deck',
+    title: 'Deck Builder 40 lá',
+    note: 'Deck Builder giới hạn 40 lá cho cả đội 4 người, tối đa 3 bản/lá. Chỉ 3 nhân vật trên sân được xáo vào Deck khi bắt đầu; bài của dự bị chờ sẵn để thêm khi thay nhân vật.',
   },
   {
     key: 'endgame',

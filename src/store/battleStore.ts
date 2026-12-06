@@ -12,6 +12,7 @@ import {
   playCard as enginePlayCard,
   seraphineRevive as engineSeraphineRevive,
   applyUpgrade,
+  skipUpgrade as engineSkipUpgrade,
 } from '../engine/battle';
 import {
   aiPickAttacker,
@@ -44,7 +45,8 @@ interface BattleStore {
   chooseDefender: (charUid: string) => void;
   endTurn: () => void;
   upgrade: (charUid: string) => void;
-  swap: (reserveUid: string, outgoingUid: string) => void;
+  skipUpgrade: () => void;
+  swap: (reserveUid: string, outgoingUid: string) => boolean;
   seraphineRevive: (targetUid: string) => void;
   giveUp: () => void;
   dismissToast: () => void;
@@ -277,18 +279,33 @@ export const useBattleStore = create<BattleStore>((set, get) => {
       schedule();
     },
 
-    swap: (reserveUid, outgoingUid) => {
+    skipUpgrade: () => {
       const b = get().battle;
       if (!b) return;
       const nb = cloneState(b);
-      const r = deployReserve(nb, b.turn, reserveUid, outgoingUid);
+      const r = engineSkipUpgrade(nb, b.turn);
       if (!r.ok) {
-        notify(r.reason ?? 'Không thể thay nhân vật.', 'error');
+        notify(r.reason ?? 'Không thể bỏ qua nâng cấp.', 'error');
         return;
       }
       set({ battle: nb });
       finishIfNeeded(nb);
       schedule();
+    },
+
+    swap: (reserveUid, outgoingUid) => {
+      const b = get().battle;
+      if (!b) return false;
+      const nb = cloneState(b);
+      const r = deployReserve(nb, b.turn, reserveUid, outgoingUid);
+      if (!r.ok) {
+        notify(r.reason ?? 'Không thể thay nhân vật.', 'error');
+        return false;
+      }
+      set({ battle: nb });
+      finishIfNeeded(nb);
+      schedule();
+      return true;
     },
 
     seraphineRevive: (targetUid) => {

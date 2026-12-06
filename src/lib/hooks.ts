@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { buildGameData, useDataStore } from '../store/dataStore';
 import { DEFAULT_OPPONENT_TEAM, DEFAULT_TEAM, useProfileStore } from '../store/profileStore';
-import type { GameData } from '../engine/types';
+import type { DeckCounts, GameData } from '../engine/types';
+import { resolveDeckCounts } from './deck';
 
 export function useGameData(): GameData {
   const overrides = useDataStore((s) => s.overrides);
@@ -30,7 +31,6 @@ export function useAccount() {
 export function fallbackProfile() {
   return {
     team: { ...DEFAULT_TEAM },
-    deckChoices: {} as Record<string, string[]>,
     opponentTeam: [...DEFAULT_OPPONENT_TEAM],
     wins: 0,
     losses: 0,
@@ -38,19 +38,7 @@ export function fallbackProfile() {
   };
 }
 
-export function useDeckSelection(data: GameData) {
+export function useDeckCounts(data: GameData): DeckCounts {
   const profile = useAccount().profile;
-  return useMemo(() => {
-    const out: Record<string, string[]> = {};
-    for (const c of data.characters) {
-      const all = data.cards.filter((cd) => cd.charId === c.id && cd.enabled !== false).map((cd) => cd.id);
-      const chosen = profile?.deckChoices?.[c.id];
-      out[c.id] = chosen && chosen.length ? chosen.filter((id) => all.includes(id)) : all;
-    }
-    return out;
-  }, [data, profile]);
-}
-
-export function cardIdsFor(charId: string, data: GameData): string[] {
-  return data.cards.filter((c) => c.charId === charId && c.enabled !== false).map((c) => c.id);
+  return useMemo(() => resolveDeckCounts(profile, data, DEFAULT_TEAM), [data, profile]);
 }

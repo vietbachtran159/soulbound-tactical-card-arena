@@ -245,15 +245,11 @@ export function aiPickSwap(
 ): { reserveUid: string; outgoingUid: string } | null {
   const st = state[side];
   const reserve = st.characters.find((c) => c.role === 'reserve' && c.alive);
-  if (!reserve) return null;
-  const field = st.characters.filter((c) => c.inBattle);
-  const dead = field.find((c) => !c.alive);
-  if (dead) return { reserveUid: reserve.uid, outgoingUid: dead.uid };
-  if (st.sp >= state.rules.swapCost + 2) {
-    const weak = [...field].filter((c) => c.alive).sort((a, b) => effectiveHp(a) - effectiveHp(b))[0];
-    if (weak && weak.role !== 'main' && effectiveHp(weak) < 6) {
-      return { reserveUid: reserve.uid, outgoingUid: weak.uid };
-    }
+  const main = mainOf(st);
+  if (!reserve || !main || main.role !== 'main') return null;
+  if (!main.alive) return { reserveUid: reserve.uid, outgoingUid: main.uid };
+  if (st.sp >= state.rules.swapCost + 2 && effectiveHp(main) <= 5 && effectiveHp(reserve) > effectiveHp(main)) {
+    return { reserveUid: reserve.uid, outgoingUid: main.uid };
   }
   return null;
 }

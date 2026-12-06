@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAccount, useGameData } from '../lib/hooks';
-import { useProfileStore, DEFAULT_OPPONENT_TEAM } from '../store/profileStore';
+import { useProfileStore, DEFAULT_OPPONENT_TEAM, DEFAULT_TEAM } from '../store/profileStore';
 import { useBattleStore } from '../store/battleStore';
 import { makeBattleConfig } from '../lib/battleConfig';
+import { resolveDeckCounts, teamIdsOf, validateDeck } from '../lib/deck';
 import { SectionTitle } from '../components/ui';
 import { DIFFICULTY_LABELS, ROLE_LABELS, charEmblem, cn } from '../lib/ui';
 import { ArtPortrait } from '../components/ArtPortrait';
@@ -76,17 +77,23 @@ export function Modes() {
   const [customRules, setCustomRules] = useState<Partial<RulesConfig>>({
     playerHp: data.rules.playerHp,
     spCap: data.rules.spCap,
-    firstTurnSp: data.rules.firstTurnSp,
+    spCurve: [...data.rules.spCurve],
   });
 
   const enabled = useMemo(() => data.characters.filter((c) => c.enabled !== false), [data]);
   const team = profile?.team;
-  const teamIds = team ? [team.main, team.support1, team.support2, team.reserve] : [];
+  const teamIds = team ? teamIdsOf(team, DEFAULT_TEAM) : [];
   const validTeam = new Set(teamIds).size === 4 && teamIds.every((id) => enabled.some((c) => c.id === id));
+  const deckCounts = useMemo(() => resolveDeckCounts(profile, data, DEFAULT_TEAM), [profile, data]);
+  const deckInfo = useMemo(
+    () => validateDeck(deckCounts, team ? teamIds : teamIdsOf(DEFAULT_TEAM, DEFAULT_TEAM), data),
+    [deckCounts, team, teamIds, data],
+  );
+  const canStart = validTeam && deckInfo.valid;
   const active = MODES.find((m) => m.id === mode)!;
 
   const launch = () => {
-    if (mode === 'ranked') return;
+    if (mode === 'ranked' || !canStart) return;
     if (!current) guestLogin();
     const state = useProfileStore.getState();
     const prof = state.current ? state.profiles[state.current] ?? null : null;
@@ -184,6 +191,20 @@ export function Modes() {
                 {!validTeam && (
                   <p className="mt-1.5 text-[10px] text-rose-300">Đội hình chưa hợp lệ — <Link to="/team" className="underline">chỉnh tại đây</Link>.</p>
                 )}
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1.5">
+                  <p className="text-[10px] text-slate-400">
+                    Deck <b className={deckInfo.valid ? 'text-emerald-300' : 'text-rose-300'}>{deckInfo.total}/{deckInfo.max}</b>
+                    <span className="ml-1">· {deckInfo.valid ? 'hợp lệ' : 'chưa hợp lệ'}</span>
+                  </p>
+                  <Link to="/deck" className="text-[10px] font-semibold text-arcane-300 underline">Chỉnh Deck</Link>
+                </div>
+                {!deckInfo.valid && (
+                  <ul className="mt-1 space-y-0.5 text-[10px] text-rose-300">
+                    {deckInfo.errors.slice(0, 3).map((e) => (
+                      <li key={e}>• {e}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>
@@ -253,14 +274,20 @@ export function Modes() {
                     />
                   </div>
                   <div>
-                    <p className="label">SP lượt đầu</p>
+                    <p className="label">SP lượt 1</p>
                     <input
                       type="number"
                       className="input !py-2 text-xs"
-                      value={customRules.firstTurnSp ?? 2}
+                      value={customRules.spCurve?.[0] ?? 2}
                       min={1}
                       max={12}
-                      onChange={(e) => setCustomRules((r) => ({ ...r, firstTurnSp: Number(e.target.value) }))}
+                      onChange={(e) =>
+                        setCustomRules((r) => {
+                          const next = [...(r.spCurve ?? data.rules.spCurve)] as [number, number, number, number, number];
+                          next[0] = Number(e.target.value);
+                          return { ...r, spCurve: next };
+                        })
+                      }
                     />
                   </div>
                 </div>
@@ -278,9 +305,14 @@ export function Modes() {
                 <Link to="/admin" className="text-aurum-300 underline">Quản trị</Link>.{!current && ' Bạn chơi với hồ sơ khách; kết quả vẫn được lưu cục bộ.'}
               </div>
 
-              <button onClick={launch} className="btn-gold w-full !py-3" disabled={!validTeam}>
+              <button onClick={launch} className="btn-gold w-full !py-3" disabled={!canStart}>
                 {active.icon} Bắt đầu trận đấu
               </button>
+              {!canStart && (
+                <p className="text-center text-[10px] text-rose-300">
+                  {!validTeam ? 'Cần đội hình hợp lệ.' : 'Deck chưa hợp lệ — sửa tại Bộ bài.'}
+                </p>
+              )}
             </>
           )}
         </div>

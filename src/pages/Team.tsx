@@ -9,10 +9,10 @@ import { ROLE_LABELS, charEmblem, cn } from '../lib/ui';
 import type { Role } from '../engine/types';
 
 const SLOTS: { key: keyof UserTeam; role: Role; hint: string }[] = [
-  { key: 'main', role: 'main', hint: 'Hưởng skill chính, nhận nâng cấp' },
-  { key: 'support1', role: 'support1', hint: 'Dùng bài hỗ trợ, có thể nâng cấp' },
-  { key: 'support2', role: 'support2', hint: 'Dùng bài hỗ trợ, có thể nâng cấp' },
-  { key: 'reserve', role: 'reserve', hint: 'Vào sân khi thay nhân vật (2 SP)' },
+  { key: 'main', role: 'main', hint: 'Vị trí Chính, hưởng skill chính' },
+  { key: 'support1', role: 'support1', hint: 'Có thể mở khóa Chính khi nâng cấp' },
+  { key: 'support2', role: 'support2', hint: 'Có thể mở khóa Chính khi nâng cấp' },
+  { key: 'reserve', role: 'reserve', hint: 'Vào vị trí Chính khi thay (2 SP)' },
 ];
 
 export function Team() {
@@ -57,7 +57,7 @@ export function Team() {
       <SectionTitle
         eyebrow="Đội hình"
         title="Triệu hồi bốn linh hồn"
-        desc="Chọn 1 nhân vật chính, 2 hỗ trợ và 1 dự bị. Nhân vật chính hưởng skill đặc biệt và có thể được nâng cấp ở lượt 3 & 5."
+        desc="Chọn 1 nhân vật Chính, 2 hỗ trợ và 1 dự bị. Nhân vật Chính hưởng skill theo vị trí; điểm nâng cấp ở lượt 3 & 5 mở khóa vĩnh viễn trạng thái Chính và skill chính, không đổi vị trí hiện tại."
         right={
           <button onClick={save} className={cn('btn-gold', !unique && 'opacity-50')} disabled={!unique}>
             {saved ? '✓ Đã lưu' : 'Lưu đội hình'}
@@ -116,7 +116,7 @@ export function Team() {
               </div>
               <div className="flex items-center justify-between px-3 py-2 text-[10px] text-slate-400">
                 <span>{slot.hint}</span>
-                {char && <span className="text-slate-500">{cardCount(char.id)} thẻ · ×{data.rules.cardCopies}</span>}
+                {char && <span className="text-slate-500">{cardCount(char.id)} thẻ · tối đa {data.rules.copyMax} bản/lá</span>}
               </div>
               {active && <div className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-aurum-300 to-arcane-300" />}
             </button>
@@ -176,7 +176,7 @@ export function Team() {
                     <span className="font-semibold text-slate-200">{c.skillName}:</span> {c.skillText}
                   </p>
                   <div className="mt-2 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-500">{cardCount(c.id)} thẻ · ×{data.rules.cardCopies} bản</span>
+                    <span className="text-slate-500">{cardCount(c.id)} thẻ · tối đa {data.rules.copyMax} bản/lá</span>
                     <span className="text-arcane-300 opacity-0 transition group-hover:opacity-100">Gán vào {ROLE_LABELS[SLOTS.find((s) => s.key === activeSlot)!.role]} →</span>
                   </div>
                 </div>

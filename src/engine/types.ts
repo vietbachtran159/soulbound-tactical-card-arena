@@ -108,19 +108,21 @@ export interface CharacterData {
   flavor?: string;
 }
 
+export type DeckCounts = Record<string, number>;
+
 export interface RulesConfig {
   playerHp: number;
   spCap: number;
-  firstTurnSp: number;
-  secondTurnSp: number;
-  spPerTurn: number;
+  /** SP cơ bản được cấp ở lượt 1..5 của mỗi người chơi; từ lượt 6 dùng phần tử cuối. */
+  spCurve: [number, number, number, number, number];
   handDrawStart: number;
   drawPerTurn: number;
   upgradeTurns: [number, number];
   upgradeHp: number;
   upgradeAtk: number;
   swapCost: number;
-  cardCopies: number;
+  deckMax: number;
+  copyMax: number;
   reviveTurns: { upTo2: number; upTo4: number; upTo6: number; else: number };
   marchHp: number;
   overkillToPlayer: boolean;
@@ -135,7 +137,8 @@ export interface BattleConfig {
   opponentTeam: string[];
   playerName: string;
   opponentName: string;
-  deckSelection: Record<string, string[]>;
+  playerDeck: DeckCounts;
+  opponentDeck: DeckCounts;
 }
 
 export interface CardInstance {
@@ -174,6 +177,11 @@ export interface CharacterInstance {
   onceUsed: Record<string, boolean>;
   debuffs: number;
   cardIds: string[];
+  cardQty: DeckCounts;
+  isMainCharacter: boolean;
+  mainSkillUnlocked: boolean;
+  upgraded: boolean;
+  battlePosition: Role;
   art?: string;
 }
 
@@ -184,6 +192,8 @@ export interface SideState {
   hp: number;
   sp: number;
   spMax: number;
+  /** SP cơ bản được cấp cho lượt hiện tại (trước khi cộng hiệu ứng). */
+  spGranted: number;
   spBonusNext: number;
   deck: CardInstance[];
   hand: CardInstance[];
@@ -277,7 +287,7 @@ export interface Profile {
   name: string;
   createdAt: number;
   team: { main: string; support1: string; support2: string; reserve: string };
-  deckChoices: Record<string, string[]>;
+  deck?: DeckCounts;
   opponentTeam: string[];
   wins: number;
   losses: number;

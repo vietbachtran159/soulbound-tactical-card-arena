@@ -7,6 +7,7 @@ import type {
   CardInstance,
   CharacterData,
   CharacterInstance,
+  DeckCounts,
   GameData,
   Op,
   Role,
@@ -87,18 +88,26 @@ function makeChar(
   side: Side,
   charId: string,
   role: Role,
-  config: BattleConfig,
+  deckCounts: DeckCounts,
 ): CharacterInstance {
   const d = charDataOf(state, charId);
   const hp = charId === 'march7' ? state.rules.marchHp : d.baseHp;
-  const all = state.data.cards.filter((c) => c.charId === charId && c.enabled !== false);
-  const picked = config.deckSelection[charId];
-  const cardIds = (picked && picked.length ? all.filter((c) => picked.includes(c.id)) : all).map((c) => c.id);
+  const cardQty: DeckCounts = {};
+  for (const card of state.data.cards) {
+    if (card.charId !== charId || card.enabled === false) continue;
+    const qty = Math.max(0, Math.floor(Number(deckCounts[card.id] ?? 0)));
+    if (qty > 0) cardQty[card.id] = qty;
+  }
+  const isMain = role === 'main';
   return {
     uid: uid('ch'),
     charId,
     side,
     role,
+    battlePosition: role,
+    isMainCharacter: isMain,
+    mainSkillUnlocked: isMain,
+    upgraded: false,
     hp,
     maxHp: hp,
     atk: d.baseAtk,
@@ -123,18 +132,29 @@ function makeChar(
     graceReviveUsed: false,
     onceUsed: {},
     debuffs: 0,
-    cardIds,
+    cardIds: Object.keys(cardQty),
+    cardQty,
     art: d.art,
   };
 }
 
-function makeSide(state: BattleState, side: Side, name: string, isAI: boolean, team: string[], config: BattleConfig): SideState {
-  const chars = team.slice(0, 4).map((charId, i) => makeChar(state, side, charId, ROLES[i] ?? 'reserve', config));
+function makeSide(
+  state: BattleState,
+  side: Side,
+  name: string,
+  isAI: boolean,
+  team: string[],
+  deckCounts: DeckCounts,
+): SideState {
+  const chars = team
+    .slice(0, 4)
+    .map((charId, i) => makeChar(state, side, charId, ROLES[i] ?? 'reserve', deckCounts));
   const deckCards: CardInstance[] = [];
-  const copies = Math.max(1, state.rules.cardCopies);
   for (const c of chars.filter((x) => x.inBattle)) {
     for (const cardId of c.cardIds) {
-      for (let i = 0; i < copies; i++) deckCards.push({ uid: uid('cd'), cardId, charId: c.charId });
+      for (let i = 0; i < (c.cardQty[cardId] ?? 0); i++) {
+        deckCards.push({ uid: uid('cd'), cardId, charId: c.charId });
+      }
     }
   }
   return {
@@ -144,6 +164,7 @@ function makeSide(state: BattleState, side: Side, name: string, isAI: boolean, t
     hp: state.rules.playerHp,
     sp: 0,
     spMax: state.rules.spCap,
+    spGranted: 0,
     spBonusNext: 0,
     deck: shuffle(deckCards),
     hand: [],
@@ -182,8 +203,15 @@ export function createBattle(config: BattleConfig, data: GameData): BattleState 
     startedAt: Date.now(),
     data,
   };
-  state.p1 = makeSide(state, 'p1', config.playerName, false, config.playerTeam, config);
-  state.p2 = makeSide(state, 'p2', config.opponentName, config.mode === 'practice' || config.mode === 'custom', config.opponentTeam, config);
+  state.p1 = makeSide(state, 'p1', config.playerName, false, config.playerTeam, config.playerDeck);
+  state.p2 = makeSide(
+    state,
+    'p2',
+    config.opponentName,
+    config.mode === 'practice' || config.mode === 'custom',
+    config.opponentTeam,
+    config.opponentDeck,
+  );
   if (config.mode === 'friendly' || config.mode === 'sandbox') state.p2.isAI = false;
 
   log(state, 'Trận chiến bắt đầu. 30 HP mỗi bên, 4 nhân vật mỗi đội.', 'system');
@@ -260,7 +288,7 @@ function resolveSel(state: BattleState, side: Side, sel: Sel, ctx: OpContext): C
     case 'self':
       return src && src.alive && src.inBattle ? [src] : [];
     case 'mainSelf': {
-      const m = mainOf(st);
+      const m = src && (src.role === 'main' || src.mainSkillUnlocked) ? src : mainOf(st);
       return m && m.alive && m.inBattle ? [m] : [];
     }
     case 'chosen':
@@ -530,7 +558,7 @@ function runPassives(state: BattleState, side: Side, trigger: 'battleStart' | 't
     const d = charDataOf(state, c.charId);
     for (const p of d.passives ?? []) {
       if (p.trigger !== trigger) continue;
-      if (p.mainOnly && c.role !== 'main') continue;
+      if (p.mainOnly && c.role !== 'main' && !c.mainSkillUnlocked) continue;
       if (p.ifTurnAtLeast && st.turnCount < p.ifTurnAtLeast) continue;
       if (trigger === 'turnInterval') {
         const every = p.every ?? 1;
@@ -983,27 +1011,23 @@ export function startTurn(state: BattleState, side: Side) {
   log(state, `── Lượt ${st.turnCount} của ${st.name} (Hiệp ${state.round}) ──`, 'system', side);
   ev(state, { type: 'info', side, text: 'turn' });
 
-  // revive countdown
+  // revive countdown — reserves continue counting so they can be swapped back in
   for (const c of st.characters) {
-    if (!c.inBattle || c.alive) continue;
-    if (c.reviveIn > 0) {
-      c.reviveIn -= 1;
-      if (c.reviveIn <= 0) reviveChar(state, c, 1);
-      else log(state, `${charDataOf(state, c.charId).name} sẽ hồi sinh sau ${c.reviveIn} lượt.`, 'info', side);
-    }
+    if (c.alive || c.reviveIn <= 0) continue;
+    c.reviveIn -= 1;
+    if (c.reviveIn <= 0) reviveChar(state, c, 1);
+    else log(state, `${charDataOf(state, c.charId).name} sẽ hồi sinh sau ${c.reviveIn} lượt.`, 'info', side);
   }
 
   refreshSpMax(state, st);
-  const gain =
-    st.turnCount === 1
-      ? side === 'p1'
-        ? state.rules.firstTurnSp
-        : state.rules.secondTurnSp
-      : state.rules.spPerTurn;
-  const before = st.sp;
-  st.sp = Math.min(st.spMax, st.sp + gain + st.spBonusNext);
-  if (st.sp !== before) ev(state, { type: 'sp', side, amount: st.sp - before });
-  if (st.spBonusNext > 0) log(state, `SP dự trữ +${st.spBonusNext}.`, 'info', side);
+  const curve = state.rules.spCurve;
+  const base = curve[Math.min(Math.max(0, st.turnCount - 1), curve.length - 1)] ?? state.rules.spCap;
+  st.sp = 0;
+  st.spGranted = Math.min(base, st.spMax);
+  st.sp = Math.min(st.spMax, base + st.spBonusNext);
+  ev(state, { type: 'sp', side, amount: st.sp, text: `base:${st.spGranted}` });
+  log(state, `${st.name} nhận ${st.spGranted} SP cơ bản.`, 'info', side);
+  if (st.spBonusNext > 0) log(state, `SP từ hiệu ứng +${st.spBonusNext}.`, 'info', side);
   st.spBonusNext = 0;
 
   // regen / trickle
@@ -1059,7 +1083,15 @@ export function endTurn(state: BattleState) {
   const side = state.turn;
   const st = state[side];
   st.doubleMilkteaTurns = 0;
-  log(state, `${st.name} kết thúc lượt.`, 'info', side);
+  const leftover = st.sp;
+  st.sp = 0;
+  st.spGranted = 0;
+  log(
+    state,
+    leftover > 0 ? `${st.name} kết thúc lượt và xóa ${leftover} SP còn lại.` : `${st.name} kết thúc lượt.`,
+    'info',
+    side,
+  );
   startTurn(state, otherSide(side));
 }
 
@@ -1133,36 +1165,73 @@ export function applyUpgrade(state: BattleState, side: Side, charUid: string): P
   if (st.upgradesLeft <= 0) return { ok: false, reason: 'Không còn điểm nâng cấp.' };
   const target = st.characters.find((c) => c.uid === charUid);
   if (!target || !target.alive || !target.inBattle) return { ok: false, reason: 'Không thể nâng cấp nhân vật này.' };
-  const oldMain = mainOf(st);
-  const oldRole = target.role;
+  if (target.upgraded) {
+    return { ok: false, reason: `${charDataOf(state, target.charId).name} đã nhận nâng cấp Nhân vật chính.` };
+  }
+  const unlockNow = !target.mainSkillUnlocked;
   target.permHp += state.rules.upgradeHp;
   target.permAtk += state.rules.upgradeAtk;
   target.maxHp += state.rules.upgradeHp;
   target.hp += state.rules.upgradeHp;
   target.atk += state.rules.upgradeAtk;
-  if (oldMain && oldMain.uid !== target.uid) oldMain.role = oldRole;
-  target.role = 'main';
+  target.isMainCharacter = true;
+  target.mainSkillUnlocked = true;
+  target.upgraded = true;
   st.upgradesLeft -= 1;
   st.upgradesUsed += 1;
   state.pending = null;
   if (state.phase === 'upgrade') state.phase = 'main';
   log(
     state,
-    `${charDataOf(state, target.charId).name} được nâng cấp: +${state.rules.upgradeHp} HP, +${state.rules.upgradeAtk} ATK và trở thành nhân vật chính.`,
+    `${charDataOf(state, target.charId).name} mở khóa Nhân vật chính vĩnh viễn: +${state.rules.upgradeHp} HP, +${state.rules.upgradeAtk} ATK, kỹ năng chính. Vị trí hiện tại không đổi.`,
     'upgrade',
     side,
   );
   ev(state, { type: 'upgrade', side, charUid: target.uid });
-  applyMainSkill(state, side, target);
+  if (unlockNow) applyMainSkill(state, side, target);
   refreshSpMax(state, st);
   checkWin(state);
   return { ok: true };
 }
 
+export function skipUpgrade(state: BattleState, side: Side): PlayResult {
+  if (state.pending?.kind !== 'upgrade' || state.pending.side !== side) {
+    return { ok: false, reason: 'Không có điểm nâng cấp đang chờ.' };
+  }
+  state.pending = null;
+  if (state.phase === 'upgrade') state.phase = 'main';
+  log(state, `${state[side].name} bỏ qua điểm nâng cấp.`, 'upgrade', side);
+  return { ok: true };
+}
+
 export function pickAiUpgradeTarget(state: BattleState, side: Side): CharacterInstance | undefined {
-  const pool = alive(state[side]);
+  const pool = alive(state[side]).filter((c) => !c.upgraded);
   if (!pool.length) return undefined;
   return [...pool].sort((a, b) => b.atk + b.hp / 4 - (a.atk + a.hp / 4))[0];
+}
+
+function reserveCardsOf(reserve: CharacterInstance): CardInstance[] {
+  const out: CardInstance[] = [];
+  for (const [cardId, qty] of Object.entries(reserve.cardQty)) {
+    for (let i = 0; i < qty; i++) out.push({ uid: uid('cd'), cardId, charId: reserve.charId });
+  }
+  return out;
+}
+
+function deckPoolError(state: BattleState, pool: CardInstance[]): string | undefined {
+  const max = Math.max(1, state.rules.deckMax);
+  if (pool.length > max) {
+    return `Bộ bài sau khi thay sẽ có ${pool.length}/${max} lá. Hãy giảm bài trong Deck Builder trước.`;
+  }
+  const copyMax = Math.max(1, state.rules.copyMax);
+  const counts: Record<string, number> = {};
+  for (const c of pool) counts[c.cardId] = (counts[c.cardId] ?? 0) + 1;
+  const over = Object.entries(counts).find(([, n]) => n > copyMax);
+  if (over) {
+    const card = cardDataOf(state, over[0]);
+    return `"${card?.name ?? over[0]}" sẽ có ${over[1]}/${copyMax} bản sau khi thay — vượt giới hạn.`;
+  }
+  return undefined;
 }
 
 function deployReserveInternal(
@@ -1175,60 +1244,56 @@ function deployReserveInternal(
   const st = state[side];
   if (!reserve.alive || reserve.role !== 'reserve') return { ok: false, reason: 'Nhân vật dự bị không hợp lệ.' };
   const cost = free ? 0 : state.rules.swapCost;
-  if (st.sp < cost) return { ok: false, reason: `Không đủ SP (cần ${cost}).` };
+  if (st.sp < cost) return { ok: false, reason: `Không đủ SP (cần ${cost}, hiện có ${st.sp}).` };
 
-  let targetSlot: Role = 'main';
-  if (outgoing) {
-    if (!outgoing.inBattle) return { ok: false, reason: 'Nhân vật bị thay không ở trên sân.' };
-    targetSlot = outgoing.role;
-  } else {
-    const emptyMain = st.characters.find((c) => c.role === 'main');
-    targetSlot = emptyMain?.role ?? 'main';
-    if (emptyMain?.alive) return { ok: false, reason: 'Sân vẫn còn nhân vật, hãy chọn người bị thay.' };
+  const leaving = free
+    ? outgoing ?? st.characters.find((c) => c.role === 'main' && !c.alive) ?? st.characters.find((c) => c.inBattle)
+    : outgoing;
+  if (!free && (!leaving || leaving.role !== 'main' || !leaving.inBattle)) {
+    return { ok: false, reason: 'Chỉ có thể thay nhân vật Chính hiện tại.' };
   }
+  if (leaving && leaving.role === 'reserve') return { ok: false, reason: 'Không thể thay chính nhân vật dự bị.' };
+
+  const handCount = st.hand.length;
+  const recalled = [...st.deck, ...st.hand].filter((c) => c.charId !== leaving?.charId);
+  const added = reserveCardsOf(reserve);
+  const poolError = deckPoolError(state, [...recalled, ...added, ...st.graveyard]);
+  if (poolError) return { ok: false, reason: poolError };
 
   st.sp -= cost;
 
-  const handCount = st.hand.length;
-  st.deck.push(...st.hand);
+  st.deck = shuffle([...recalled, ...added]);
   st.hand = [];
-  st.deck = st.deck.filter((c) => c.charId !== outgoing?.charId);
-  const copies = Math.max(1, state.rules.cardCopies);
-  const reserveCards: CardInstance[] = reserve.cardIds.flatMap((cardId) =>
-    Array.from({ length: copies }, () => ({ uid: uid('cd'), cardId, charId: reserve.charId })),
-  );
-  st.deck = shuffle([...st.deck, ...reserveCards]);
   drawCards(state, st, handCount, true);
 
-  if (outgoing) {
-    outgoing.role = 'reserve';
-    outgoing.inBattle = false;
-    outgoing.shield = 0;
-    outgoing.negateStance = false;
-    outgoing.quickStance = false;
-    if (outgoing.milkteaLinked) {
-      outgoing.milkteaLinked = false;
-      outgoing.atk -= outgoing.linkAtk;
-      outgoing.maxHp -= outgoing.linkHp;
-      outgoing.linkAtk = 0;
-      outgoing.linkHp = 0;
+  if (leaving) {
+    leaving.role = 'reserve';
+    leaving.battlePosition = 'reserve';
+    leaving.inBattle = false;
+    leaving.shield = 0;
+    leaving.negateStance = false;
+    leaving.quickStance = false;
+    if (leaving.milkteaLinked) {
+      leaving.milkteaLinked = false;
+      leaving.atk -= leaving.linkAtk;
+      leaving.maxHp -= leaving.linkHp;
+      leaving.linkAtk = 0;
+      leaving.linkHp = 0;
     }
-  } else {
-    const deadMain = st.characters.find((c) => c.role === 'main' && !c.alive);
-    if (deadMain && deadMain.uid !== reserve.uid) deadMain.role = 'reserve';
   }
 
-  reserve.role = targetSlot;
+  const unlockPositionSkill = !reserve.mainSkillUnlocked;
+  reserve.role = 'main';
+  reserve.battlePosition = 'main';
   reserve.inBattle = true;
-  const wasMain = targetSlot === 'main';
   ev(state, { type: 'swap', side, charUid: reserve.uid });
   log(
     state,
-    `${charDataOf(state, reserve.charId).name} vào sân thay ${outgoing ? charDataOf(state, outgoing.charId).name : 'vị trí trống'} (−${cost} SP). Bộ bài được xáo trộn và rút lại ${handCount} lá.`,
+    `${charDataOf(state, reserve.charId).name} vào vị trí Chính thay ${leaving ? charDataOf(state, leaving.charId).name : 'vị trí trống'} (−${cost} SP). ${leaving ? `${charDataOf(state, leaving.charId).name} xuống Dự bị. ` : ''}Bộ bài được xáo trộn và rút lại ${handCount} lá (${st.deck.length} lá còn lại).`,
     'info',
     side,
   );
-  if (wasMain) applyMainSkill(state, side, reserve);
+  if (unlockPositionSkill) applyMainSkill(state, side, reserve);
   checkWin(state);
   return { ok: true };
 }
@@ -1242,7 +1307,7 @@ export function deployReserve(state: BattleState, side: Side, reserveUid: string
   const outgoing = st.characters.find((c) => c.uid === outgoingUid);
   if (!reserve || !outgoing) return { ok: false, reason: 'Lựa chọn không hợp lệ.' };
   if (!reserve.alive) return { ok: false, reason: 'Nhân vật dự bị đã bị hạ gục.' };
-  if (outgoing.role === 'reserve') return { ok: false, reason: 'Không thể thay chính nhân vật dự bị.' };
+  if (outgoing.role !== 'main') return { ok: false, reason: 'Chỉ có thể thay nhân vật Chính hiện tại.' };
   return deployReserveInternal(state, side, reserve, outgoing, false);
 }
 

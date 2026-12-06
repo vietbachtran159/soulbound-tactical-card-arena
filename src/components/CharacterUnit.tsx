@@ -240,6 +240,14 @@ export function CharacterUnit({
               {s.label}
             </span>
           ))}
+          {char.isMainCharacter && char.role !== 'main' && (
+            <span
+              title="Đã mở khóa Nhân vật chính vĩnh viễn"
+              className={cn('whitespace-nowrap rounded bg-aurum-500/15 px-1 font-semibold text-aurum-300', compact ? 'text-[8px]' : 'text-[9px]')}
+            >
+              ★ NC
+            </span>
+          )}
           {char.permAtk + char.permHp > 0 && (
             <span className={cn('whitespace-nowrap rounded bg-aurum-500/10 px-1 font-semibold text-aurum-300', compact ? 'text-[8px]' : 'text-[9px]')}>
               +{char.permHp}/{char.permAtk}

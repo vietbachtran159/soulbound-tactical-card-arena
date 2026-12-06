@@ -27,6 +27,7 @@ export function Battle() {
   const chooseDefender = useBattleStore((s) => s.chooseDefender);
   const endTurn = useBattleStore((s) => s.endTurn);
   const upgrade = useBattleStore((s) => s.upgrade);
+  const skipUpgrade = useBattleStore((s) => s.skipUpgrade);
   const swap = useBattleStore((s) => s.swap);
   const seraphineRevive = useBattleStore((s) => s.seraphineRevive);
   const giveUp = useBattleStore((s) => s.giveUp);
@@ -37,7 +38,6 @@ export function Battle() {
   const [attackMode, setAttackMode] = useState(false);
   const [reviveMode, setReviveMode] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
-  const [outgoingUid, setOutgoingUid] = useState<string>('');
   const [logOpen, setLogOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [graveSide, setGraveSide] = useState<Side | null>(null);
@@ -183,9 +183,12 @@ export function Battle() {
   };
 
   const reserve = me.characters.find((c) => c.role === 'reserve');
+  const mainChar = me.characters.find((c) => c.role === 'main');
   const fieldChars = me.characters.filter((c) => c.inBattle);
-  const outgoingCandidates = fieldChars;
   const swapCost = battle.rules.swapCost;
+  const reserveDeckSize = reserve ? Object.values(reserve.cardQty).reduce((s, n) => s + n, 0) : 0;
+  const upgradeCandidates = me.characters.filter((c) => c.alive && c.inBattle);
+  const eligibleUpgrades = upgradeCandidates.filter((c) => !c.upgraded);
 
   const statusLine = (() => {
     if (battle.winner) return 'Trận đấu đã kết thúc';
@@ -281,7 +284,6 @@ export function Battle() {
                   disabled={!isMyTurn || !!pending || !!battle.winner}
                   onClick={() => {
                     setSwapOpen(true);
-                    setOutgoingUid(outgoingCandidates.find((c) => !c.alive)?.uid ?? '');
                     setPick(null);
                     setAttackMode(false);
                   }}
@@ -368,7 +370,6 @@ export function Battle() {
                   isMyTurn && !pending && !battle.winner && reserve?.alive
                     ? () => {
                         setSwapOpen(true);
-                        setOutgoingUid(outgoingCandidates.find((c) => !c.alive)?.uid ?? '');
                         setPick(null);
                         setAttackMode(false);
                       }
@@ -453,59 +454,75 @@ export function Battle() {
       <Modal
         open={swapOpen}
         onClose={() => setSwapOpen(false)}
-        title="Thay nhân vật dự bị"
-        subtitle={`Tiêu hao ${swapCost} SP · Thu hồi bài trên tay, xáo trộn và rút lại đúng số lá.`}
+        title="Luân chuyển Chính / Dự bị"
+        subtitle={`Chỉ thay nhân vật Chính hiện tại · ${swapCost} SP · Nhân vật cũ xuống Dự bị và giữ toàn bộ nâng cấp.`}
         width="max-w-2xl"
       >
-        {!reserve ? (
-          <p className="text-sm text-slate-400">Không có nhân vật dự bị.</p>
+        {!reserve || !mainChar ? (
+          <p className="text-sm text-slate-400">Không có nhân vật Chính hoặc Dự bị hợp lệ.</p>
         ) : (
           <div className="space-y-4">
-            <div>
-              <p className="label">Nhân vật vào sân</p>
-              <div className="flex items-center gap-2 rounded-xl border border-aurum-400/40 bg-aurum-500/[0.06] p-2">
-                <span className="text-lg">{reserve.alive ? '✦' : '✕'}</span>
-                <div>
-                  <p className="text-sm font-semibold text-white">{dataOf(reserve.charId).name}</p>
-                  <p className="text-[11px] text-slate-400">HP {reserve.hp}/{reserve.maxHp} · ATK {reserve.atk}</p>
+            <div className="grid items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr]">
+              <div className="rounded-xl border border-sky-400/35 bg-sky-500/[0.06] p-3">
+                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-sky-300">Chính hiện tại → Dự bị</p>
+                <p className="mt-1 font-display text-sm font-bold text-white">{dataOf(mainChar.charId).name}</p>
+                <p className="text-[11px] text-slate-400">
+                  HP {mainChar.hp}/{mainChar.maxHp} · ATK {mainChar.atk} · {mainChar.alive ? 'Còn sống' : `Hồi sinh sau ${mainChar.reviveIn} lượt`}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1 text-[9px]">
+                  {mainChar.isMainCharacter && <span className="rounded bg-aurum-500/15 px-1.5 py-0.5 font-semibold text-aurum-300">★ Nhân vật chính</span>}
+                  {mainChar.upgraded && <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">Đã nâng cấp</span>}
+                  {mainChar.permHp + mainChar.permAtk > 0 && (
+                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-slate-300">+{mainChar.permHp} HP / +{mainChar.permAtk} ATK</span>
+                  )}
                 </div>
-                <span className="ml-auto text-[10px] text-aurum-300">{hand.length} lá sẽ được rút lại</span>
+              </div>
+              <div className="flex items-center justify-center text-lg text-aurum-300">⇄</div>
+              <div className="rounded-xl border border-aurum-400/35 bg-aurum-500/[0.06] p-3">
+                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-aurum-300">Dự bị → Chính</p>
+                <p className="mt-1 font-display text-sm font-bold text-white">{dataOf(reserve.charId).name}</p>
+                <p className="text-[11px] text-slate-400">
+                  HP {reserve.hp}/{reserve.maxHp} · ATK {reserve.atk} · {reserve.alive ? 'Sẵn sàng' : `Đã gục (hồi ${reserve.reviveIn})`}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1 text-[9px]">
+                  <span className="rounded bg-white/5 px-1.5 py-0.5 text-slate-300">{reserveDeckSize} lá vào Deck</span>
+                  {reserve.isMainCharacter && <span className="rounded bg-aurum-500/15 px-1.5 py-0.5 font-semibold text-aurum-300">★ Đã mở khóa Chính</span>}
+                  {reserve.upgraded && <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">Đã nâng cấp</span>}
+                </div>
               </div>
             </div>
-            <div>
-              <p className="label">Chọn nhân vật bị thay</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {outgoingCandidates.map((c) => (
-                  <button
-                    key={c.uid}
-                    onClick={() => setOutgoingUid(c.uid)}
-                    className={cn(
-                      'rounded-xl border p-2 text-left text-xs transition',
-                      outgoingUid === c.uid ? 'border-aurum-400/70 bg-aurum-500/10' : 'border-white/10 bg-white/[0.02] hover:border-white/25',
-                    )}
-                  >
-                    <p className="font-semibold text-white">{dataOf(c.charId).name}</p>
-                    <p className="text-[10px] text-slate-400">{c.alive ? 'Còn sống' : 'Đã gục'} · {c.role === 'main' ? 'Chính' : 'Hỗ trợ'}</p>
-                  </button>
-                ))}
-              </div>
+
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[11px] leading-relaxed text-slate-400">
+              Thu hồi toàn bộ {hand.length} lá trên tay, loại bài chưa dùng của {dataOf(mainChar.charId).name}, thêm {reserveDeckSize} lá
+              của {dataOf(reserve.charId).name}, xáo trộn và rút lại {hand.length} lá. Bài đã dùng của cả hai vẫn nằm trong Mộ.
             </div>
+
+            {!reserve.alive && (
+              <p className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+                Nhân vật dự bị đã gục — chỉ có thể thay sau khi hồi sinh.
+              </p>
+            )}
+            {me.sp < swapCost && (
+              <p className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+                Không đủ SP: cần {swapCost}, hiện có {me.sp}. Kết thúc lượt để nhận SP cơ bản của lượt sau.
+              </p>
+            )}
+
             <div className="flex items-center justify-between">
               <p className={cn('text-[11px]', me.sp < swapCost ? 'text-rose-300' : 'text-slate-400')}>
-                SP hiện có: {me.sp}/{me.spMax}
+                SP hiện có: {me.sp}/{me.spMax} · Cấp lượt này: {me.spGranted}
               </p>
               <div className="flex gap-2">
                 <button className="btn-ghost" onClick={() => setSwapOpen(false)}>Hủy</button>
                 <button
                   className="btn-gold"
-                  disabled={!outgoingUid || me.sp < swapCost}
+                  disabled={!reserve.alive || me.sp < swapCost}
                   onClick={() => {
-                    if (!reserve || !outgoingUid) return;
-                    swap(reserve.uid, outgoingUid);
-                    setSwapOpen(false);
+                    if (!reserve || !mainChar) return;
+                    if (swap(reserve.uid, mainChar.uid)) setSwapOpen(false);
                   }}
                 >
-                  Triệu hồi (−{swapCost} SP)
+                  Xác nhận (−{swapCost} SP)
                 </button>
               </div>
             </div>
@@ -516,45 +533,80 @@ export function Battle() {
       {/* upgrade modal */}
       <Modal
         open={battle.phase === 'upgrade' && pending?.kind === 'upgrade' && pending.side === bottomSide}
-        title="Điểm nâng cấp"
-        subtitle={`Chọn một nhân vật: +${battle.rules.upgradeHp} HP, +${battle.rules.upgradeAtk} ATK vĩnh viễn và trở thành nhân vật chính mới.`}
+        title={`Điểm nâng cấp · còn ${me.upgradesLeft}`}
+        subtitle={`Mỗi nhân vật chỉ nhận một lần: +${battle.rules.upgradeHp} HP, +${battle.rules.upgradeAtk} ATK vĩnh viễn và mở khóa Nhân vật chính. Vị trí hiện tại không thay đổi.`}
         width="max-w-2xl"
         closable={false}
+        footer={<button className="btn-ghost" onClick={skipUpgrade}>Bỏ qua điểm nâng cấp</button>}
       >
         <div className="grid gap-2 sm:grid-cols-2">
-          {me.characters
-            .filter((c) => c.alive && c.inBattle)
-            .map((c) => {
-              const d = dataOf(c.charId);
-              return (
-                <motion.button
-                  key={c.uid}
-                  whileHover={{ scale: 1.015 }}
-                  onClick={() => upgrade(c.uid)}
-                  className="relative overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] p-3 text-left transition hover:border-aurum-400/60"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="font-display text-sm font-bold text-white">{d.name}</p>
-                    <span className="text-[10px] text-slate-400">{c.role === 'main' ? 'Đang là chính' : 'Hỗ trợ'}</span>
-                  </div>
-                  <div className="mt-2 flex items-center gap-3 text-xs">
-                    <span className="text-slate-400">
-                      HP <span className="font-semibold text-white">{c.hp}/{c.maxHp}</span>
-                      <span className="mx-1 text-aurum-400">→</span>
-                      <span className="font-bold text-emerald-300">{c.hp + battle.rules.upgradeHp}/{c.maxHp + battle.rules.upgradeHp}</span>
-                    </span>
-                    <span className="text-slate-400">
-                      ATK <span className="font-semibold text-white">{c.atk}</span>
-                      <span className="mx-1 text-aurum-400">→</span>
-                      <span className="font-bold text-emerald-300">{c.atk + battle.rules.upgradeAtk}</span>
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-[10px] text-aurum-300">Nhận skill chính: {d.skillName}</p>
-                </motion.button>
-              );
-            })}
-          {me.characters.filter((c) => c.alive && c.inBattle).length === 0 && (
-            <p className="text-sm text-slate-400">Không còn nhân vật có thể nâng cấp.</p>
+          {upgradeCandidates.map((c) => {
+            const d = dataOf(c.charId);
+            const locked = c.upgraded;
+            return (
+              <motion.button
+                key={c.uid}
+                whileHover={locked ? {} : { scale: 1.015 }}
+                disabled={locked}
+                onClick={() => upgrade(c.uid)}
+                className={cn(
+                  'relative overflow-hidden rounded-xl border p-3 text-left transition',
+                  locked
+                    ? 'cursor-not-allowed border-white/10 bg-white/[0.015] opacity-60'
+                    : 'border-white/10 bg-white/[0.03] hover:border-aurum-400/60',
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-display text-sm font-bold text-white">{d.name}</p>
+                  <span className="text-[10px] text-slate-400">{c.role === 'main' ? 'Đang giữ vị trí Chính' : 'Trên sân'}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1 text-[9px]">
+                  {c.isMainCharacter && <span className="rounded bg-aurum-500/15 px-1.5 py-0.5 font-semibold text-aurum-300">★ Nhân vật chính</span>}
+                  {c.mainSkillUnlocked ? (
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-300">Kỹ năng chính đã mở</span>
+                  ) : (
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">Sẽ mở khóa kỹ năng chính</span>
+                  )}
+                  {c.upgraded && <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-300">Đã nhận nâng cấp</span>}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="text-slate-400">
+                    HP <span className="font-semibold text-white">{c.hp}/{c.maxHp}</span>
+                    {!locked && (
+                      <>
+                        <span className="mx-1 text-aurum-400">→</span>
+                        <span className="font-bold text-emerald-300">
+                          {c.hp + battle.rules.upgradeHp}/{c.maxHp + battle.rules.upgradeHp}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  <span className="text-slate-400">
+                    ATK <span className="font-semibold text-white">{c.atk}</span>
+                    {!locked && (
+                      <>
+                        <span className="mx-1 text-aurum-400">→</span>
+                        <span className="font-bold text-emerald-300">{c.atk + battle.rules.upgradeAtk}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[10px] text-slate-400">
+                  Vĩnh viễn: +{c.permHp} HP / +{c.permAtk} ATK
+                  {c.permHp + c.permAtk > 0 && <span className="text-slate-500"> (đã cộng)</span>}
+                  {!locked && c.mainSkillUnlocked && <span className="text-aurum-300"> · Giữ nguyên kỹ năng đã mở</span>}
+                </p>
+                {locked && <p className="mt-1 text-[10px] font-semibold text-rose-300">Nhân vật này đã nhận nâng cấp, không thể chọn lại.</p>}
+              </motion.button>
+            );
+          })}
+          {upgradeCandidates.length === 0 && (
+            <p className="text-sm text-slate-400">Không còn nhân vật trên sân để nâng cấp.</p>
+          )}
+          {upgradeCandidates.length > 0 && eligibleUpgrades.length === 0 && (
+            <p className="text-sm text-slate-400 sm:col-span-2">
+              Tất cả nhân vật trên sân đã nhận nâng cấp. Bạn có thể bỏ qua điểm này.
+            </p>
           )}
         </div>
       </Modal>
@@ -745,9 +797,17 @@ function ReserveChip({
       </div>
       <div className="min-w-0">
         <p className="text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500">Dự bị</p>
-        <p className="truncate font-display text-xs font-bold text-white">{data.name}</p>
+        <p className="flex min-w-0 items-center gap-1 font-display text-xs font-bold text-white">
+          <span className="truncate">{data.name}</span>
+          {char.isMainCharacter && (
+            <span title="Đã mở khóa Nhân vật chính vĩnh viễn" className="shrink-0 rounded bg-aurum-500/15 px-1 text-[8px] font-bold text-aurum-300">
+              ★ NC
+            </span>
+          )}
+        </p>
         <p className="text-[10px] text-slate-400">
           HP {char.hp}/{char.maxHp}
+          {char.permHp + char.permAtk > 0 ? ` · +${char.permHp}/+${char.permAtk}` : ''}
           {!char.alive && char.reviveIn > 0 ? ` · hồi ${char.reviveIn}` : ''}
         </p>
       </div>
@@ -891,6 +951,12 @@ function SideHud({ st, battle, variant }: { st: SideState; battle: BattleState; 
         </div>
         <p className="truncate text-xs font-bold text-white">{st.name}</p>
         <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">{st.turnCount} lượt</span>
+        <span
+          title="SP cơ bản nhận đầu lượt này"
+          className="shrink-0 rounded border border-aurum-400/30 bg-aurum-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-aurum-300"
+        >
+          +{st.spGranted} SP
+        </span>
         {st.attackUsed && <span className="shrink-0 rounded bg-white/5 px-1 py-0.5 text-[9px] text-slate-500">đã đánh</span>}
         <span className={cn('ml-auto flex shrink-0 items-center gap-1 text-[9px] font-semibold uppercase tracking-wider', active ? 'text-emerald-300' : 'text-slate-500')}>
           <span className={cn('h-1.5 w-1.5 rounded-full', active ? 'animate-pulse bg-emerald-400' : 'bg-slate-600')} />
@@ -944,6 +1010,12 @@ function SideHud({ st, battle, variant }: { st: SideState; battle: BattleState; 
         </div>
         <span className="rounded-md border border-aurum-400/30 bg-aurum-500/10 px-1.5 py-0.5 font-display text-[11px] font-bold text-aurum-300">
           {st.sp}/{st.spMax}
+        </span>
+        <span
+          title="SP cơ bản nhận đầu lượt này"
+          className="rounded bg-emerald-500/10 px-1 py-0.5 text-[9px] font-semibold text-emerald-300"
+        >
+          +{st.spGranted}
         </span>
       </div>
 
@@ -1017,6 +1089,12 @@ function SpRail({ st }: { st: SideState }) {
           </motion.span>
         )}
       </div>
+      <span
+        title="SP cơ bản nhận đầu lượt này"
+        className="rounded bg-aurum-500/10 px-1 text-[8px] font-semibold text-aurum-300"
+      >
+        cấp {st.spGranted}
+      </span>
       {st.spBonusNext > 0 && (
         <span className="rounded bg-emerald-500/15 px-1 text-[8px] font-semibold text-emerald-300">+{st.spBonusNext}</span>
       )}

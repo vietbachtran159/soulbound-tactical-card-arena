@@ -1,7 +1,8 @@
-import type { BattleConfig, BattleMode, Difficulty, GameData, RulesConfig } from '../engine/types';
+import type { BattleConfig, BattleMode, DeckCounts, Difficulty, GameData, RulesConfig } from '../engine/types';
 import { SANDBOX_RULES } from '../data/rules';
 import type { StoredProfile } from '../store/profileStore';
 import { DEFAULT_OPPONENT_TEAM, DEFAULT_TEAM } from '../store/profileStore';
+import { defaultDeckCounts, resolveDeckCounts } from './deck';
 
 export function normalizeTeam(team: string[], data: GameData, fallback: string[]): string[] {
   const enabled = data.characters.filter((c) => c.enabled !== false).map((c) => c.id);
@@ -18,16 +19,6 @@ export function normalizeTeam(team: string[], data: GameData, fallback: string[]
     }
   }
   return out.slice(0, 4);
-}
-
-export function buildDeckSelection(profile: StoredProfile, data: GameData): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const c of data.characters) {
-    const all = data.cards.filter((cd) => cd.charId === c.id && cd.enabled !== false).map((cd) => cd.id);
-    const chosen = profile.deckChoices[c.id];
-    out[c.id] = chosen && chosen.length ? chosen.filter((id) => all.includes(id)) : all;
-  }
-  return out;
 }
 
 export function makeBattleConfig(
@@ -47,6 +38,10 @@ export function makeBattleConfig(
     ...(mode === 'sandbox' ? SANDBOX_RULES : data.rules),
     ...(extras?.rules ?? {}),
   };
+  const playerDeck: DeckCounts = profile
+    ? resolveDeckCounts(profile, data, DEFAULT_TEAM)
+    : defaultDeckCounts(data, playerTeam);
+  const opponentDeck: DeckCounts = defaultDeckCounts(data, opponentTeam);
   return {
     mode,
     difficulty,
@@ -62,16 +57,7 @@ export function makeBattleConfig(
           : mode === 'custom'
             ? `AI Tùy chỉnh (${difficulty === 'easy' ? 'Dễ' : difficulty === 'normal' ? 'Thường' : 'Khó'})`
             : `AI Luyện tập (${difficulty === 'easy' ? 'Dễ' : difficulty === 'normal' ? 'Thường' : 'Khó'})`,
-    deckSelection: buildDeckSelection(
-      profile ?? {
-        team: DEFAULT_TEAM,
-        deckChoices: {},
-        opponentTeam: DEFAULT_OPPONENT_TEAM,
-        wins: 0,
-        losses: 0,
-        createdAt: 0,
-      },
-      data,
-    ),
+    playerDeck,
+    opponentDeck,
   };
 }
