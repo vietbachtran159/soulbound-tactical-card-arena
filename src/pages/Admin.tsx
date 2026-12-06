@@ -377,6 +377,7 @@ function RulesAdmin({ data, flash }: { data: ReturnType<typeof useGameData>; fla
         <NumField label="Rút đầu trận" value={r.handDrawStart} onChange={(v) => set({ handDrawStart: v })} />
         <NumField label="Rút mỗi lượt" value={r.drawPerTurn} onChange={(v) => set({ drawPerTurn: v })} />
         <NumField label="Chi phí thay nhân vật" value={r.swapCost} onChange={(v) => set({ swapCost: v })} />
+        <NumField label="Số bản mỗi thẻ" value={r.cardCopies} onChange={(v) => set({ cardCopies: v })} hint="Mặc định 3" />
         <NumField label="Nâng cấp lượt 1" value={r.upgradeTurns[0]} onChange={(v) => set({ upgradeTurns: [v, r.upgradeTurns[1]] })} />
         <NumField label="Nâng cấp lượt 2" value={r.upgradeTurns[1]} onChange={(v) => set({ upgradeTurns: [r.upgradeTurns[0], v] })} />
         <NumField label="Nâng cấp +HP" value={r.upgradeHp} onChange={(v) => set({ upgradeHp: v })} />
@@ -498,7 +499,7 @@ function AddAdmin({ data, flash }: { data: ReturnType<typeof useGameData>; flash
         <div><label className="label">Skill</label><input className="input" value={charForm.skillName} onChange={(e) => setCharForm({ ...charForm, skillName: e.target.value })} /></div>
         <div><label className="label">Mô tả skill</label><textarea className="input min-h-[60px]" value={charForm.skillText} onChange={(e) => setCharForm({ ...charForm, skillText: e.target.value })} /></div>
         <button className="btn-primary w-full" onClick={submitChar}>Thêm nhân vật</button>
-        <p className="text-[10px] leading-relaxed text-slate-500">Nhân vật mới chưa có nội tại và thẻ bài. Dùng tab Nhân vật để chỉnh nội tại JSON, tab Thẻ bài/Thêm thẻ để bổ sung 10 lá.</p>
+        <p className="text-[10px] leading-relaxed text-slate-500">Nhân vật mới chưa có nội tại và thẻ bài. Dùng tab Nhân vật để chỉnh nội tại JSON, tab Thẻ bài/Thêm thẻ để bổ sung đủ 10 thẻ.</p>
       </div>
 
       <div className="panel space-y-3 p-5">

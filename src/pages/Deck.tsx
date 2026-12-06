@@ -8,6 +8,7 @@ import { ROLE_LABELS, cn } from '../lib/ui';
 
 export function Deck() {
   const data = useGameData();
+  const copies = Math.max(1, data.rules.cardCopies);
   const { profile, current } = useAccount();
   const toggleDeckCard = useProfileStore((s) => s.toggleDeckCard);
   const resetDeck = useProfileStore((s) => s.resetDeck);
@@ -27,17 +28,18 @@ export function Deck() {
   const selectedChar = enabled.find((c) => c.id === tab) ?? enabled[0];
   const charCards = data.cards.filter((c) => c.charId === selectedChar?.id && c.enabled !== false);
 
-  const deckTotal = activeIds.reduce((s, id) => s + selectedIds(id).length, 0);
+  const deckTotal = activeIds.reduce((s, id) => s + selectedIds(id).length * copies, 0);
+  const deckTarget = activeIds.length * 10 * copies;
   const spCurve = useMemo(() => {
     const counts: Record<number, number> = {};
     for (const id of activeIds) {
       for (const cid of selectedIds(id)) {
         const card = data.cards.find((c) => c.id === cid);
-        if (card) counts[card.cost] = (counts[card.cost] ?? 0) + 1;
+        if (card) counts[card.cost] = (counts[card.cost] ?? 0) + copies;
       }
     }
     return counts;
-  }, [activeIds, data, profile]);
+  }, [activeIds, data, profile, copies]);
 
   const toggle = (cardId: string) => {
     if (!selectedChar) return;
@@ -51,12 +53,12 @@ export function Deck() {
     <div className="space-y-6 pb-8">
       <SectionTitle
         eyebrow="Bộ bài"
-        title="Kiến tạo 30 lá"
-        desc="Mỗi nhân vật đang tham chiến đóng góp bộ bài riêng vào Deck chung. Nhân vật dự bị chưa vào Deck cho tới khi được thay vào sân."
+        title={`Kiến tạo ${deckTarget} lá`}
+        desc={`Mỗi nhân vật đang tham chiến đóng góp 10 thẻ, mỗi thẻ nhân ${copies} bản vào Deck chung. Nhân vật dự bị chưa vào Deck cho tới khi được thay vào sân.`}
         right={
           <div className="rounded-xl border border-aurum-400/30 bg-aurum-500/[0.07] px-4 py-2 text-center">
             <p className="text-[9px] uppercase tracking-widest text-aurum-400">Tổng Deck</p>
-            <p className={cn('font-display text-xl font-bold', deckTotal === 30 ? 'text-white' : 'text-aurum-300')}>{deckTotal}/30</p>
+            <p className={cn('font-display text-xl font-bold', deckTotal === deckTarget ? 'text-white' : 'text-aurum-300')}>{deckTotal}/{deckTarget}</p>
           </div>
         }
       />
@@ -89,7 +91,7 @@ export function Deck() {
                       {role ? ROLE_LABELS[role] : 'Không trong đội'}
                     </p>
                   </div>
-                  <span className={cn('text-xs font-bold', isActive ? 'text-soul-300' : 'text-slate-500')}>{count} lá</span>
+                  <span className={cn('text-xs font-bold', isActive ? 'text-soul-300' : 'text-slate-500')}>{count * copies} lá</span>
                 </div>
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
                   <div className="h-full rounded-full" style={{ width: `${(count / 10) * 100}%`, background: c.color }} />
@@ -109,7 +111,7 @@ export function Deck() {
                 </p>
                 <h2 className="font-display text-xl font-bold text-white">{selectedChar.name}</h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  {selectedIds(selectedChar.id).length}/10 lá trong Deck · Nhấn thẻ để bật/tắt
+                  {selectedIds(selectedChar.id).length}/10 thẻ · {selectedIds(selectedChar.id).length * copies} lá trong Deck · Nhấn thẻ để bật/tắt
                 </p>
               </div>
               <div className="flex gap-2">
@@ -120,7 +122,7 @@ export function Deck() {
                     resetDeck(selectedChar.id);
                   }}
                 >
-                  Dùng toàn bộ 10 lá
+                  Dùng toàn bộ 10 thẻ (×{copies})
                 </button>
               </div>
             </div>
@@ -161,7 +163,7 @@ export function Deck() {
                       included ? 'border-emerald-400/40 bg-emerald-500/90 text-white' : 'border-white/20 bg-black/70 text-slate-300',
                     )}
                   >
-                    {included ? 'Trong Deck' : 'Đã loại'}
+                    {included ? `Trong Deck ×${copies}` : 'Đã loại'}
                   </span>
                 </div>
               );
@@ -171,7 +173,7 @@ export function Deck() {
           <div className="panel p-4 text-xs leading-relaxed text-slate-400">
             <p className="font-semibold text-slate-200">Quy tắc bộ bài</p>
             <p className="mt-1">Bắt đầu trận rút ngẫu nhiên 5 lá. Mỗi lượt (kể cả lượt đầu) rút thêm 1 lá. Không giới hạn số lá trên tay. Bài đã sử dụng đi vào Mộ.</p>
-            <p className="mt-1">Khi thay nhân vật dự bị: toàn bộ tay bài được thu hồi, bài còn lại của nhân vật bị thay bị loại khỏi Deck, 10 lá của nhân vật mới được thêm vào, xáo trộn và rút lại đúng số lá đã thu hồi.</p>
+            <p className="mt-1">Khi thay nhân vật dự bị: toàn bộ tay bài được thu hồi, bài còn lại của nhân vật bị thay bị loại khỏi Deck, {10 * copies} lá của nhân vật mới được thêm vào, xáo trộn và rút lại đúng số lá đã thu hồi.</p>
           </div>
         </div>
       </div>

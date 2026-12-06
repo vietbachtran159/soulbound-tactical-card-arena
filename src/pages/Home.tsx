@@ -15,7 +15,7 @@ const MODES = [
 ];
 
 const STEPS = [
-  { n: '01', title: 'Chọn đội hình', desc: '1 nhân vật chính, 2 hỗ trợ, 1 dự bị. Mỗi nhân vật sở hữu bộ bài 10 lá riêng.' },
+  { n: '01', title: 'Chọn đội hình', desc: '1 nhân vật chính, 2 hỗ trợ, 1 dự bị. Mỗi nhân vật sở hữu 10 thẻ riêng, mỗi thẻ 3 bản.' },
   { n: '02', title: 'Tích SP & ra bài', desc: 'Dùng điểm kỹ năng để kích hoạt khiên, hồi máu, buff, triệu hồi và phản đòn.' },
   { n: '03', title: 'Tấn công & hồi sinh', desc: 'Mỗi lượt một đòn đánh đồng thời. Hạ gục, chờ hồi sinh, nâng cấp nhân vật chính.' },
 ];
@@ -53,7 +53,7 @@ export function Home() {
               </h1>
               <p className="mt-2 font-display text-xs uppercase tracking-[0.5em] text-arcane-300 sm:text-sm">Tactical Card Arena</p>
               <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-                Đấu trí theo lượt với 4 nhân vật, 40 lá bài và hệ thống hiệu ứng được xử lý thật. Tích SP, phá khiên,
+                Đấu trí theo lượt với 4 nhân vật, 40 thẻ bài (mỗi thẻ 3 bản) và hệ thống hiệu ứng được xử lý thật. Tích SP, phá khiên,
                 phản đòn, nâng cấp nhân vật chính và giành chiến thắng trước khi đối thủ hồi sinh.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">

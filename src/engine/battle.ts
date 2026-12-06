@@ -131,8 +131,11 @@ function makeChar(
 function makeSide(state: BattleState, side: Side, name: string, isAI: boolean, team: string[], config: BattleConfig): SideState {
   const chars = team.slice(0, 4).map((charId, i) => makeChar(state, side, charId, ROLES[i] ?? 'reserve', config));
   const deckCards: CardInstance[] = [];
+  const copies = Math.max(1, state.rules.cardCopies);
   for (const c of chars.filter((x) => x.inBattle)) {
-    for (const cardId of c.cardIds) deckCards.push({ uid: uid('cd'), cardId, charId: c.charId });
+    for (const cardId of c.cardIds) {
+      for (let i = 0; i < copies; i++) deckCards.push({ uid: uid('cd'), cardId, charId: c.charId });
+    }
   }
   return {
     side,
@@ -1190,11 +1193,10 @@ function deployReserveInternal(
   st.deck.push(...st.hand);
   st.hand = [];
   st.deck = st.deck.filter((c) => c.charId !== outgoing?.charId);
-  const reserveCards: CardInstance[] = reserve.cardIds.map((cardId) => ({
-    uid: uid('cd'),
-    cardId,
-    charId: reserve.charId,
-  }));
+  const copies = Math.max(1, state.rules.cardCopies);
+  const reserveCards: CardInstance[] = reserve.cardIds.flatMap((cardId) =>
+    Array.from({ length: copies }, () => ({ uid: uid('cd'), cardId, charId: reserve.charId })),
+  );
   st.deck = shuffle([...st.deck, ...reserveCards]);
   drawCards(state, st, handCount, true);
 

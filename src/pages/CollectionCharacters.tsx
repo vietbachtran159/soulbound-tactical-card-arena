@@ -117,7 +117,7 @@ export function CollectionCharacters() {
               </div>
             </div>
             <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">Bộ bài 10 lá</p>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">10 thẻ · 3 bản mỗi thẻ</p>
               <div className="flex gap-2.5 overflow-x-auto pb-2">
                 {data.cards
                   .filter((x) => x.charId === viewing.id && x.enabled !== false)

@@ -61,7 +61,7 @@ export function Rules() {
           </RuleCard>
 
           <RuleCard id="doi-hinh" title="Đội hình">
-            <p>Mỗi đội gồm 1 <b className="text-white">nhân vật chính</b>, 2 <b className="text-white">hỗ trợ</b> và 1 <b className="text-white">dự bị</b>. Mỗi nhân vật có HP, ATK, skill và bộ bài riêng 10 lá.</p>
+            <p>Mỗi đội gồm 1 <b className="text-white">nhân vật chính</b>, 2 <b className="text-white">hỗ trợ</b> và 1 <b className="text-white">dự bị</b>. Mỗi nhân vật có HP, ATK, skill và bộ bài riêng 10 thẻ (mỗi thẻ {r.cardCopies} bản).</p>
             <ul className="list-inside list-disc space-y-1">
               <li>Nhân vật chính hưởng skill đặc biệt (nội tại chính).</li>
               <li>Hỗ trợ vẫn dùng bài và nội tại riêng, nhưng không hưởng skill chính.</li>
@@ -82,7 +82,7 @@ export function Rules() {
 
           <RuleCard id="bo-bai" title="Bộ bài">
             <ul className="list-inside list-disc space-y-1">
-              <li>Deck ban đầu gồm 3 nhân vật đang tham chiến × 10 lá = <b className="text-white">30 lá</b>. Bộ bài dự bị chưa vào Deck.</li>
+              <li>Deck ban đầu gồm 3 nhân vật đang tham chiến × 10 thẻ × {r.cardCopies} bản = <b className="text-white">{30 * r.cardCopies} lá</b>. Bộ bài dự bị chưa vào Deck.</li>
               <li>Rút ngẫu nhiên <b className="text-white">{r.handDrawStart} lá</b> khi bắt đầu; mỗi lượt (kể cả lượt đầu) rút thêm <b className="text-white">{r.drawPerTurn} lá</b>.</li>
               <li>Không giới hạn số lá trên tay. Bài đã sử dụng đi vào <b className="text-white">Mộ (Graveyard)</b>.</li>
               <li>Bài của nhân vật đã bị hạ gục không thể sử dụng cho tới khi hồi sinh.</li>
@@ -131,7 +131,7 @@ export function Rules() {
             <ol className="list-inside list-decimal space-y-1">
               <li>Thu hồi toàn bộ bài trên tay (đưa trở lại Deck).</li>
               <li>Loại các lá còn lại của nhân vật bị thay khỏi Deck; bài đã dùng giữ nguyên trong Mộ.</li>
-              <li>Đưa 10 lá của nhân vật dự bị vào Deck và xáo trộn.</li>
+              <li>Đưa {10 * r.cardCopies} lá của nhân vật dự bị vào Deck và xáo trộn.</li>
               <li>Rút lại đúng số lá đã thu hồi.</li>
             </ol>
             <p className="text-xs text-slate-500">Nếu toàn bộ nhân vật trên sân đã gục, dự bị được tự động tung vào sân miễn phí vào đầu lượt kế tiếp.</p>

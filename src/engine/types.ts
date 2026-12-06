@@ -120,6 +120,7 @@ export interface RulesConfig {
   upgradeHp: number;
   upgradeAtk: number;
   swapCost: number;
+  cardCopies: number;
   reviveTurns: { upTo2: number; upTo4: number; upTo6: number; else: number };
   marchHp: number;
   overkillToPlayer: boolean;

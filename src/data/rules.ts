@@ -12,6 +12,7 @@ export const DEFAULT_RULES: RulesConfig = {
   upgradeHp: 2,
   upgradeAtk: 2,
   swapCost: 2,
+  cardCopies: 3,
   reviveTurns: { upTo2: 2, upTo4: 3, upTo6: 4, else: 5 },
   marchHp: 9,
   overkillToPlayer: true,

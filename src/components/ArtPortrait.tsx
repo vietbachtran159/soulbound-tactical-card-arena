@@ -14,7 +14,13 @@ interface Props {
 
 export function ArtPortrait({ src, name, color, accent, emblem, className, imgClassName, showRunes = true }: Props) {
   const [failed, setFailed] = useState(false);
-  const hasImg = !!src && !failed;
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const resolved = src
+    ? /^(https?:|data:|blob:)/.test(src)
+      ? src
+      : `${base}/${src.replace(/^\//, '')}`
+    : undefined;
+  const hasImg = !!resolved && !failed;
   return (
     <div
       className={cn('relative overflow-hidden', className)}
@@ -24,7 +30,7 @@ export function ArtPortrait({ src, name, color, accent, emblem, className, imgCl
     >
       {hasImg ? (
         <img
-          src={src}
+          src={resolved}
           alt={name}
           draggable={false}
           onError={() => setFailed(true)}

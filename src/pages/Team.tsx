@@ -116,7 +116,7 @@ export function Team() {
               </div>
               <div className="flex items-center justify-between px-3 py-2 text-[10px] text-slate-400">
                 <span>{slot.hint}</span>
-                {char && <span className="text-slate-500">{cardCount(char.id)} lá</span>}
+                {char && <span className="text-slate-500">{cardCount(char.id)} thẻ · ×{data.rules.cardCopies}</span>}
               </div>
               {active && <div className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-aurum-300 to-arcane-300" />}
             </button>
@@ -176,7 +176,7 @@ export function Team() {
                     <span className="font-semibold text-slate-200">{c.skillName}:</span> {c.skillText}
                   </p>
                   <div className="mt-2 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-500">{cardCount(c.id)} lá bài</span>
+                    <span className="text-slate-500">{cardCount(c.id)} thẻ · ×{data.rules.cardCopies} bản</span>
                     <span className="text-arcane-300 opacity-0 transition group-hover:opacity-100">Gán vào {ROLE_LABELS[SLOTS.find((s) => s.key === activeSlot)!.role]} →</span>
                   </div>
                 </div>

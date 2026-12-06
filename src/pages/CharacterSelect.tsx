@@ -37,7 +37,7 @@ export function CharacterSelect() {
       <SectionTitle
         eyebrow="Chọn nhân vật"
         title="Đấu trường linh hồn"
-        desc="Mỗi nhân vật có chỉ số, skill chính và bộ bài 10 lá riêng. Nhấn vào nhân vật để xem chi tiết và gán vai trò."
+        desc="Mỗi nhân vật có chỉ số, skill chính và 10 thẻ riêng (mỗi thẻ 3 bản). Nhấn vào nhân vật để xem chi tiết và gán vai trò."
         right={<Link to="/team" className="btn-ghost">Sơ đồ đội hình →</Link>}
       />
 
