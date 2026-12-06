@@ -304,7 +304,7 @@ export function healChar(state: BattleState, c: CharacterInstance, amount: numbe
   const actual = Math.min(amount, c.maxHp - c.hp);
   if (actual <= 0) return 0;
   c.hp += actual;
-  ev(state, { type: 'heal', side: c.side, charUid: c.uid, amount: actual });
+  ev(state, { type: 'heal', side: c.side, charUid: c.uid, sourceUid: source?.uid, amount: actual });
   log(state, `${charDataOf(state, c.charId).name} hồi ${actual} HP.`, 'info', c.side);
   gainGrace(state, source);
   return actual;
@@ -390,7 +390,7 @@ export function dealDamage(
   }
   if (remaining > 0) {
     target.hp -= remaining;
-    ev(state, { type: 'damage', side: target.side, charUid: target.uid, amount: remaining });
+    ev(state, { type: 'damage', side: target.side, charUid: target.uid, sourceUid: source?.uid, amount: remaining });
     log(
       state,
       `${charDataOf(state, target.charId).name} nhận ${remaining} sát thương${source ? ` từ ${charDataOf(state, source.charId).name}` : ''}.`,

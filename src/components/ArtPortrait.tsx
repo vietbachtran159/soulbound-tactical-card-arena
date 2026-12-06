@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { cn } from '../lib/ui';
 
 interface Props {
@@ -9,10 +9,11 @@ interface Props {
   emblem: string;
   className?: string;
   imgClassName?: string;
+  imgStyle?: CSSProperties;
   showRunes?: boolean;
 }
 
-export function ArtPortrait({ src, name, color, accent, emblem, className, imgClassName, showRunes = true }: Props) {
+export function ArtPortrait({ src, name, color, accent, emblem, className, imgClassName, imgStyle, showRunes = true }: Props) {
   const [failed, setFailed] = useState(false);
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const resolved = src
@@ -35,6 +36,7 @@ export function ArtPortrait({ src, name, color, accent, emblem, className, imgCl
           draggable={false}
           onError={() => setFailed(true)}
           className={cn('h-full w-full object-cover object-top', imgClassName)}
+          style={imgStyle}
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">

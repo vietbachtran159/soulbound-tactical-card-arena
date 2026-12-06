@@ -239,6 +239,7 @@ export interface BattleEvent {
   type: BattleEventType;
   side?: Side;
   charUid?: string;
+  sourceUid?: string;
   amount?: number;
   cardId?: string;
   text?: string;
