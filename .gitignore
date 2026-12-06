@@ -1,0 +1,8 @@
+node_modules/
+dist/
+vibe_images/
+*.tsbuildinfo
+*.local
+.env
+.env.*
+.DS_Store

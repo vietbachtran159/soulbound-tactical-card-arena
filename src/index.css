@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-abyss-950 text-slate-200 font-body antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124, 92, 255, 0.16), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgba(31, 182, 222, 0.08), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 0% 60%, rgba(233, 196, 106, 0.05), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: rgba(124, 92, 255, 0.45);
+    color: #fff;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(154, 123, 255, 0.35) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(154, 123, 255, 0.3);
+    border-radius: 999px;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-white/[0.08] bg-white/[0.03] backdrop-blur-xl;
+  }
+  .panel-strong {
+    @apply rounded-2xl border border-white/[0.1] bg-abyss-900/80 backdrop-blur-xl;
+  }
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-gradient-to-r from-arcane-500 via-arcane-400 to-soul-500 text-white shadow-[0_8px_30px_-8px_rgba(124,92,255,0.7)] hover:brightness-110 active:scale-[0.98];
+  }
+  .btn-gold {
+    @apply btn bg-gradient-to-r from-aurum-600 via-aurum-400 to-aurum-500 text-abyss-900 shadow-[0_8px_30px_-8px_rgba(233,196,106,0.6)] hover:brightness-110 active:scale-[0.98];
+  }
+  .btn-ghost {
+    @apply btn border border-white/10 bg-white/[0.04] text-slate-200 hover:border-white/25 hover:bg-white/[0.08];
+  }
+  .btn-danger {
+    @apply btn border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-abyss-900/80 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-arcane-400/60 focus:ring-2 focus:ring-arcane-500/20;
+  }
+  .label {
+    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-300;
+  }
+  .stat-bar {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-white/10;
+  }
+  .gold-text {
+    @apply bg-gradient-to-r from-aurum-300 via-aurum-400 to-aurum-600 bg-clip-text text-transparent;
+  }
+  .rune {
+    background-image: url("data:image/svg+xml,%3Csvg width='160' height='160' viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%239a7bff' stroke-opacity='0.10' stroke-width='1'%3E%3Ccircle cx='80' cy='80' r='58'/%3E%3Ccircle cx='80' cy='80' r='38'/%3E%3Cpath d='M80 10l14 56 56 14-56 14-14 56-14-56L10 80l56-14z'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 260px 260px;
+  }
+  .card-shine {
+    background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.14) 45%, transparent 60%);
+    background-size: 220% 100%;
+  }
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-4 {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .drop-shadow-glow {
+    filter: drop-shadow(0 0 14px rgba(154, 123, 255, 0.55));
+  }
+}
