@@ -459,7 +459,7 @@ export function performSlash(
     }
     march.slashCount += 1;
     ev(state, { type: 'slash', side, charUid: march.uid });
-    log(state, `Chém! March 7th lao vào ${charDataOf(state, t.charId).name} (${march.atk} sát thương). Tổng ${march.slashCount} lần Chém.`, 'attack', side);
+    log(state, `Chém! Trà Yên lao vào ${charDataOf(state, t.charId).name} (${march.atk} sát thương). Tổng ${march.slashCount} lần Chém.`, 'attack', side);
     dealDamage(state, t, march.atk, march);
   }
 }
@@ -478,7 +478,7 @@ export function attackWith(state: BattleState, side: Side, source: CharacterInst
     if (!pool.length) break;
     const t = rand(pool);
     if ((attacker === 'self' || attacker === 'both') && source.alive) {
-      log(state, `March 7th tấn công ${charDataOf(state, t.charId).name} (${source.atk}).`, 'attack', side);
+      log(state, `Trà Yên tấn công ${charDataOf(state, t.charId).name} (${source.atk}).`, 'attack', side);
       ev(state, { type: 'combat', side, charUid: source.uid });
       dealDamage(state, t, source.atk, source);
       if (source.milkteaLinked) onLinkedAllyAction(state, source);
@@ -704,7 +704,7 @@ function applyOp(state: BattleState, side: Side, op: Op, ctx: OpContext, source?
     case 'quickStance':
       if (src) {
         src.quickStance = true;
-        log(state, 'Quick được kích hoạt. March sẽ phản đòn khi đối thủ dùng Buff.', 'info', side);
+        log(state, 'Quick được kích hoạt. Trà Yên sẽ phản đòn khi đối thủ dùng Buff.', 'info', side);
       }
       break;
     case 'draw':
@@ -901,7 +901,7 @@ function tryQuick(state: BattleState, attackerSide: Side) {
   march.quickStance = false;
   const target = mainOf(state[attackerSide]);
   if (!target || !target.alive) return;
-  log(state, `Phản Xạ Nhanh! March 7th phản đòn ${charDataOf(state, target.charId).name}.`, 'attack', defender.side);
+  log(state, `Phản Xạ Nhanh! Trà Yên phản đòn ${charDataOf(state, target.charId).name}.`, 'attack', defender.side);
   ev(state, { type: 'slash', side: defender.side, charUid: march.uid });
   dealDamage(state, target, march.atk, march);
   addMilktea(state, defender.side, 3);

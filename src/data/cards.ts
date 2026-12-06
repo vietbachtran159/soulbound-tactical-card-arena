@@ -58,7 +58,7 @@ export const CARDS: CardData[] = [
     cost: 2,
     tags: ['attack'],
     targeting: 'enemy',
-    desc: 'Gây sát thương lên một nhân vật địch bằng một nửa lượng khiên hiện tại của Dan Heng (làm tròn lên).',
+    desc: 'Gây sát thương lên một nhân vật địch bằng một nửa lượng khiên hiện tại của Hàn Uyên (làm tròn lên).',
     ops: [{ t: 'damage', sel: 'chosen', amt: { k: 'shieldSelfHalfUp' } }],
   },
   {
@@ -90,7 +90,7 @@ export const CARDS: CardData[] = [
     cost: 3,
     tags: ['attack'],
     targeting: 'enemy',
-    desc: 'Gây sát thương cho một mục tiêu bằng lượng khiên hiện tại của Dan Heng.',
+    desc: 'Gây sát thương cho một mục tiêu bằng lượng khiên hiện tại của Hàn Uyên.',
     ops: [{ t: 'damage', sel: 'chosen', amt: { k: 'shieldSelf' } }],
     pendingRule: true,
   },
@@ -111,7 +111,7 @@ export const CARDS: CardData[] = [
     cost: 5,
     tags: ['attack', 'summon'],
     targeting: 'none',
-    desc: 'Gây sát thương lên toàn bộ nhân vật địch bằng lượng khiên hiện có của Dan Heng. Nâng cấp Long và kích hoạt hiệu ứng của Long thêm hai lần.',
+    desc: 'Gây sát thương lên toàn bộ nhân vật địch bằng lượng khiên hiện có của Hàn Uyên. Nâng cấp Long và kích hoạt hiệu ứng của Long thêm hai lần.',
     ops: [
       { t: 'damage', sel: 'allEnemiesAlive', amt: { k: 'shieldSelf' } },
       { t: 'summonLong', upgrade: true, triggerTimes: 2 },
@@ -250,7 +250,7 @@ export const CARDS: CardData[] = [
     cost: 1,
     tags: ['attack', 'buff'],
     targeting: 'enemy',
-    desc: 'Gây sát thương lên một nhân vật địch bằng ATK của March. March hồi 2 HP. Toàn đội tăng 2 Milktea.',
+    desc: 'Gây sát thương lên một nhân vật địch bằng ATK của Trà Yên. Trà Yên hồi 2 HP. Toàn đội tăng 2 Milktea.',
     ops: [
       { t: 'damage', sel: 'chosen', amt: { k: 'atkSelf' } },
       { t: 'heal', sel: 'self', amt: num(2) },
@@ -265,7 +265,7 @@ export const CARDS: CardData[] = [
     cost: 1,
     tags: ['attack', 'buff'],
     targeting: 'enemy',
-    desc: 'Gây sát thương lên một nhân vật địch bằng ATK của March. March hồi 2 HP. Toàn đội tăng 2 Milktea.',
+    desc: 'Gây sát thương lên một nhân vật địch bằng ATK của Trà Yên. Trà Yên hồi 2 HP. Toàn đội tăng 2 Milktea.',
     ops: [
       { t: 'damage', sel: 'chosen', amt: { k: 'atkSelf' } },
       { t: 'heal', sel: 'self', amt: num(2) },
@@ -279,7 +279,7 @@ export const CARDS: CardData[] = [
     cost: 2,
     tags: ['quick', 'attack'],
     targeting: 'enemy',
-    desc: 'Tấn công một mục tiêu địch bằng ATK của March và tăng 3 Milktea. Quick: khi đối thủ sử dụng lá Buff tiếp theo, March lập tức tấn công nhân vật chính của đối phương.',
+    desc: 'Tấn công một mục tiêu địch bằng ATK của Trà Yên và tăng 3 Milktea. Quick: khi đối thủ sử dụng lá Buff tiếp theo, Trà Yên lập tức tấn công nhân vật chính của đối phương.',
     ops: [
       { t: 'damage', sel: 'chosen', amt: { k: 'atkSelf' } },
       { t: 'milktea', amt: num(3) },
@@ -306,7 +306,7 @@ export const CARDS: CardData[] = [
     cost: 2,
     tags: ['attack'],
     targeting: 'enemy',
-    desc: 'March và đồng minh có Trà sữa cùng tấn công một mục tiêu chỉ định.',
+    desc: 'Trà Yên và đồng minh có Trà sữa cùng tấn công một mục tiêu chỉ định.',
     ops: [{ t: 'attackWith', attacker: 'both', sel: 'chosen' }],
     requires: { needsMilkteaLink: true },
   },
@@ -317,7 +317,7 @@ export const CARDS: CardData[] = [
     cost: 3,
     tags: ['attack', 'buff'],
     targeting: 'none',
-    desc: 'Lượng Milktea nhận được trong lượt này tăng gấp đôi. March và đồng minh Trà sữa tấn công ngẫu nhiên một lần.',
+    desc: 'Lượng Milktea nhận được trong lượt này tăng gấp đôi. Trà Yên và đồng minh Trà sữa tấn công ngẫu nhiên một lần.',
     ops: [
       { t: 'doubleMilktea', turns: 1 },
       { t: 'attackWith', attacker: 'both', sel: 'randomEnemy' },

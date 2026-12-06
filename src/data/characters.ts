@@ -5,7 +5,7 @@ const num = (v: number) => ({ k: 'num' as const, v });
 export const CHARACTERS: CharacterData[] = [
   {
     id: 'danheng',
-    name: 'Dan Heng',
+    name: 'Hàn Uyên',
     title: 'Long Tộc Hộ Vệ',
     roleText: 'Shield · Support · AoE',
     color: '#4fd4f5',
@@ -33,7 +33,7 @@ export const CHARACTERS: CharacterData[] = [
   },
   {
     id: 'hanabi',
-    name: 'Hanabi',
+    name: 'Diễm Hoa',
     title: 'Nữ Hoàng Hài Kịch',
     roleText: 'SP Management · Buff · Negate',
     color: '#ff6fb5',
@@ -53,7 +53,7 @@ export const CHARACTERS: CharacterData[] = [
   },
   {
     id: 'march7',
-    name: 'March 7th – Hunt',
+    name: 'Trà Yên',
     title: 'Thợ Săn Trà Sữa',
     roleText: 'Hunt · Combo · ATK Scaling',
     color: '#ffb15c',
@@ -63,7 +63,7 @@ export const CHARACTERS: CharacterData[] = [
     hpPending: true,
     skillName: 'Trà Sữa Săn Bắt',
     skillText:
-      'Chọn một đồng minh nhận hiệu ứng Trà sữa: tăng ATK/HP bằng nửa chỉ số của March. Mỗi hành động hợp lệ của đồng minh đó tăng 1 Milktea. Ở 7 Milktea, March kích hoạt Chém vào một nhân vật địch ngẫu nhiên. Số lần Chém được tính trong toàn trận.',
+      'Chọn một đồng minh nhận hiệu ứng Trà sữa: tăng ATK/HP bằng nửa chỉ số của Trà Yên. Mỗi hành động hợp lệ của đồng minh đó tăng 1 Milktea. Ở 7 Milktea, Trà Yên kích hoạt Chém vào một nhân vật địch ngẫu nhiên. Số lần Chém được tính trong toàn trận.',
     passives: [{ trigger: 'battleStart', mainOnly: true, ops: [{ t: 'milkteaLink', sel: 'allyOther' }] }],
     art: '/art/march7.png',
     flavor: 'Một ly trà sữa, một nhát chém. Không hơn.',

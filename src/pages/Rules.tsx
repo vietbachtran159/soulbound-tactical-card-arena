@@ -74,7 +74,7 @@ export function Rules() {
             <ul className="list-inside list-disc space-y-1">
               <li>Người đi trước nhận <b className="text-white">{r.firstTurnSp} SP</b> ở lượt đầu; người đi sau bắt đầu với <b className="text-white">{r.secondTurnSp} SP</b>.</li>
               <li>Mỗi lượt tăng thêm <b className="text-white">{r.spPerTurn} SP</b>. Giới hạn cơ bản <b className="text-white">{r.spCap} SP</b>.</li>
-              <li>Hanabi nâng giới hạn SP lên <b className="text-white">10</b> khi có mặt trên sân, đồng thời hồi thêm SP mỗi lượt (2 SP từ lượt 5).</li>
+              <li>Diễm Hoa nâng giới hạn SP lên <b className="text-white">10</b> khi có mặt trên sân, đồng thời hồi thêm SP mỗi lượt (2 SP từ lượt 5).</li>
               <li>Thẻ tiêu hao 0–6 SP. Thay nhân vật dự bị tốn <b className="text-white">{r.swapCost} SP</b>. Không thể dùng bài khi không đủ SP.</li>
               <li>Mỗi lượt chỉ được thực hiện <b className="text-white">một lần tấn công</b>.</li>
             </ul>
@@ -141,10 +141,10 @@ export function Rules() {
             <div className="grid gap-2 sm:grid-cols-2">
               {[
                 ['Khiên ◈', 'Hấp thụ sát thương trước HP. Một số hiệu ứng kích hoạt khi khiên bị phá.'],
-                ['Hài hước 🎭', 'Tài nguyên của Hanabi. Dùng cho Negate, hồi SP và buff ATK.'],
+                ['Hài hước 🎭', 'Tài nguyên của Diễm Hoa. Dùng cho Negate, hồi SP và buff ATK.'],
                 ['Ân điển ✦', 'Tài nguyên của Seraphine. Tích 1 mỗi lần hồi máu thành công, tối đa 10.'],
-                ['Milktea 🧋', 'Tài nguyên của March 7th. Đạt 7 (hoặc 4 sau khi giảm ngưỡng) → kích hoạt Chém.'],
-                ['Trà sữa', 'Đồng minh được March chọn: +½ ATK/HP của March, mỗi hành động hợp lệ +1 Milktea.'],
+                ['Milktea 🧋', 'Tài nguyên của Trà Yên. Đạt 7 (hoặc 4 sau khi giảm ngưỡng) → kích hoạt Chém.'],
+                ['Trà sữa', 'Đồng minh được Trà Yên chọn: +½ ATK/HP của Trà Yên, mỗi hành động hợp lệ +1 Milktea.'],
                 ['Negate ⊘', 'Vô hiệu lá bài Tấn công của đối phương, tiêu hao 5 Hài hước.'],
                 ['Quick ⚡', 'Phản đòn khi đối phương sử dụng lá Buff.'],
                 ['Retain ↻', 'Lá bài được giữ lại trên tay sau khi sử dụng.'],
@@ -175,7 +175,7 @@ export function Rules() {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3">
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">HP người chơi</p><p className="font-bold text-slate-200">{r.playerHp}</p></div>
-              <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">HP March 7th</p><p className="font-bold text-slate-200">{r.marchHp}</p></div>
+              <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">HP Trà Yên</p><p className="font-bold text-slate-200">{r.marchHp}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Giới hạn SP cơ bản</p><p className="font-bold text-slate-200">{r.spCap}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Nâng cấp lượt</p><p className="font-bold text-slate-200">{r.upgradeTurns.join(' & ')}</p></div>
               <div className="rounded-lg border border-white/10 bg-white/[0.02] p-2"><p className="text-slate-500">Chi phí thay nhân vật</p><p className="font-bold text-slate-200">{r.swapCost} SP</p></div>

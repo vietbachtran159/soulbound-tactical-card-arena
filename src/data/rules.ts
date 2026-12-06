@@ -35,7 +35,7 @@ export const PENDING_RULES = [
   },
   {
     key: 'marchHp',
-    title: 'HP của March 7th',
+    title: 'HP của Trà Yên',
     note: 'Đề bài chưa xác định HP. Giá trị hiện tại lấy từ Admin Panel (mặc định 9) — đang chờ xác nhận.',
   },
   {

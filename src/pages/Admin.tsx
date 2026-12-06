@@ -369,8 +369,8 @@ function RulesAdmin({ data, flash }: { data: ReturnType<typeof useGameData>; fla
     <div className="panel space-y-4 p-5">
       <div className="grid gap-3 sm:grid-cols-3">
         <NumField label="HP người chơi" value={r.playerHp} onChange={(v) => set({ playerHp: v })} hint="Mặc định 30" />
-        <NumField label="Giới hạn SP cơ bản" value={r.spCap} onChange={(v) => set({ spCap: v })} hint="Hanabi nâng lên 10" />
-        <NumField label="HP March 7th" value={r.marchHp} onChange={(v) => set({ marchHp: v })} hint="Đang chờ xác nhận" />
+        <NumField label="Giới hạn SP cơ bản" value={r.spCap} onChange={(v) => set({ spCap: v })} hint="Diễm Hoa nâng lên 10" />
+        <NumField label="HP Trà Yên" value={r.marchHp} onChange={(v) => set({ marchHp: v })} hint="Đang chờ xác nhận" />
         <NumField label="SP lượt đầu (người trước)" value={r.firstTurnSp} onChange={(v) => set({ firstTurnSp: v })} />
         <NumField label="SP người đi sau" value={r.secondTurnSp} onChange={(v) => set({ secondTurnSp: v })} />
         <NumField label="SP mỗi lượt" value={r.spPerTurn} onChange={(v) => set({ spPerTurn: v })} />
