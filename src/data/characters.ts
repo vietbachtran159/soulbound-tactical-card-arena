@@ -59,7 +59,7 @@ export const CHARACTERS: CharacterData[] = [
     color: '#ffb15c',
     accent: '#ff7a45',
     baseHp: 9,
-    baseAtk: 6,
+    baseAtk: 3,
     hpPending: true,
     skillName: 'Trà Sữa Săn Bắt',
     skillText:
