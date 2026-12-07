@@ -44,7 +44,7 @@ export function CardDrawSequence({ cards, cardOf, dataOf, sideName, position, on
 
   useEffect(() => {
     const measure = () => {
-      const deck = document.querySelector(`[data-arena="${position}"] [data-pile="deck"]`);
+      const deck = document.querySelector(`[data-deck-stack="${position}"]`);
       const hand = document.querySelector('[data-hand]');
       setDeckPos(
         centerOf(deck) ?? {

@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { motion } from 'framer-motion';
 import type { BattleState, CardData, CharacterData, CharacterInstance } from '../engine/types';
-import { charEmblem } from '../lib/ui';
-import { ArtPortrait } from './ArtPortrait';
 import { CardView } from './CardView';
 
 interface Pt {
@@ -10,14 +8,7 @@ interface Pt {
   y: number;
 }
 
-type FxKind = 'travel' | 'assault' | 'impact' | 'wave' | 'slash' | 'card' | 'banner' | 'soul' | 'revive' | 'buff';
-
-interface FxSource {
-  art?: string;
-  name: string;
-  color: string;
-  emblem: string;
-}
+type FxKind = 'travel' | 'impact' | 'wave' | 'slash' | 'card' | 'banner' | 'soul' | 'revive' | 'buff';
 
 interface FxItem {
   key: string;
@@ -30,7 +21,6 @@ interface FxItem {
   angle?: number;
   card?: CardData;
   owner?: CharacterData;
-  source?: FxSource;
   glyph?: string;
   label?: string;
   sub?: string;
@@ -61,10 +51,12 @@ export function FxLayer({
   battle,
   stageRef,
   lowFx,
+  animMode,
 }: {
   battle: BattleState;
   stageRef: RefObject<HTMLDivElement>;
   lowFx: boolean;
+  animMode: 'full' | 'reduced' | 'off';
 }) {
   const [items, setItems] = useState<FxItem[]>([]);
   const lastRef = useRef(-1);
@@ -113,15 +105,11 @@ export function FxLayer({
       return c ? battle.data.characters.find((d) => d.id === c.charId) : undefined;
     };
     const colorOf = (uid?: string) => dataOf(uid)?.color ?? '#c7b3ff';
-    const sourceOf = (uid?: string): FxSource | undefined => {
-      const d = dataOf(uid);
-      if (!d) return undefined;
-      return { art: d.art, name: d.name, color: d.color, emblem: charEmblem(d.id) };
-    };
 
     const next: FxItem[] = [];
     let t = 0;
     let slashActive = false;
+    let lastCardId: string | undefined;
 
     const push = (it: Omit<FxItem, 'key'>) => {
       next.push({ ...it, key: `fx_${battle.eventSeq}_${++seq.current}` });
@@ -132,6 +120,7 @@ export function FxLayer({
       const from = charPos(e.sourceUid);
 
       if (e.type === 'card') {
+        lastCardId = e.cardId;
         const card = e.cardId ? battle.data.cards.find((c) => c.id === e.cardId) : undefined;
         const owner = e.charUid ? dataOf(e.charUid) : undefined;
         if (card) push({ kind: 'card', card, owner, color: owner?.color ?? '#c7b3ff', delay: t, duration: 1050, from: center(), to: center() });
@@ -140,16 +129,23 @@ export function FxLayer({
       }
 
       if (e.type === 'damage' && to) {
-        const color = colorOf(e.sourceUid);
+        const meleeCard = lastCardId ? battle.data.cards.find((c) => c.id === lastCardId) : undefined;
+        const melee = !slashActive && (!meleeCard || (meleeCard.tags.includes('attack') && meleeCard.targeting === 'enemy'));
+        const reduced = animMode === 'reduced';
+        const lunge = animMode !== 'off' && melee && !!from && distance(from, to) > 16;
+        const collide = lunge ? (reduced ? 95 : 270) : 0;
         if (slashActive && from) {
           push({ kind: 'slash', from, to, color: '#ffd08a', delay: t, duration: 520, angle: angleOf(from, to) });
-          push({ kind: 'wave', to, color: '#ffd08a', delay: t + 120, duration: 700 });
-        } else if (from && !lowFx && distance(from, to) > 16) {
-          push({ kind: 'assault', from, to, color, source: sourceOf(e.sourceUid), delay: t, duration: 620 });
-          push({ kind: 'wave', to, color: '#ff7a8a', delay: t + 560, duration: 760 });
+          if (!reduced) push({ kind: 'wave', to, color: '#ffd08a', delay: t + 120, duration: 700 });
+        } else if (!lunge && from && !lowFx) {
+          push({ kind: 'travel', from, to, color: colorOf(e.sourceUid), delay: t, duration: 340 });
         }
-        push({ kind: 'impact', to, color: '#ff7a8a', delay: t + (from && !lowFx ? 560 : 0), duration: 520 });
+        push({ kind: 'impact', to, color: '#ff7a8a', delay: t + collide, duration: reduced || lowFx ? 320 : 520 });
+        if (lunge && !reduced && !lowFx) {
+          push({ kind: 'wave', to, color: '#ff7a8a', delay: t + collide + 40, duration: 700 });
+        }
         slashActive = false;
+        lastCardId = undefined;
         t += EVENT_GAP;
         continue;
       }
@@ -196,7 +192,6 @@ export function FxLayer({
         t += 40;
         continue;
       }
-
       if (e.type === 'buff' && to && !lowFx) {
         push({ kind: 'buff', to, color: colorOf(e.charUid), delay: t, duration: 520 });
         t += 45;
@@ -236,7 +231,7 @@ export function FxLayer({
       }, it.delay + it.duration + 120);
       timers.current.push(timer);
     }
-  }, [battle.events, battle, stageRef, lowFx]);
+  }, [battle.events, battle, stageRef, lowFx, animMode]);
 
   return (
     <div data-fx-layer className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
@@ -262,49 +257,6 @@ function FxNode({ item }: { item: FxItem }) {
           <CardView card={item.card} char={item.owner} size="sm" className="pointer-events-none" />
         </motion.div>
       </div>
-    );
-  }
-
-  if (kind === 'assault' && item.from && item.to && item.source) {
-    const dx = item.to.x - item.from.x;
-    const dy = item.to.y - item.from.y;
-    return (
-      <motion.div
-        className="absolute -translate-x-1/2 -translate-y-1/2"
-        style={{ left: item.from.x, top: item.from.y }}
-        initial={{ x: 0, y: 0, opacity: 0, scale: 0.6, rotate: -8 }}
-        animate={{
-          x: [0, 0, dx],
-          y: [0, -28, dy],
-          opacity: [0, 1, 1, 0],
-          scale: [0.6, 1, 1.06, 1],
-          rotate: [-8, -3, 4, 4],
-        }}
-        transition={{
-          duration: duration / 1000,
-          delay: delay / 1000,
-          times: [0, 0.25, 0.92, 1],
-          ease: [0.3, 0, 0.55, 1],
-        }}
-      >
-        <div
-          className="relative h-[74px] w-[56px] overflow-hidden rounded-lg border-2 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.9)]"
-          style={{ borderColor: item.color, boxShadow: `0 0 26px -4px ${item.color}` }}
-        >
-          <ArtPortrait
-            src={item.source.art}
-            name={item.source.name}
-            color={item.source.color}
-            emblem={item.source.emblem}
-            className="h-full w-full"
-            imgStyle={{ objectPosition: '50% 14%' }}
-          />
-          <span className="absolute inset-x-0 bottom-0 truncate bg-abyss-950/80 px-1 py-0.5 text-center text-[8px] font-bold text-white">
-            {item.source.name}
-          </span>
-        </div>
-        <span className="absolute inset-0 -z-10 rounded-lg blur-xl" style={{ background: `${item.color}66` }} />
-      </motion.div>
     );
   }
 

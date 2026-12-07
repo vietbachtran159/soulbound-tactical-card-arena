@@ -8,7 +8,8 @@ import { BattleCharacterCard } from '../components/BattleCharacterCard';
 import { HandColumn } from '../components/HandColumn';
 import { FxLayer } from '../components/FxLayer';
 import { BattleIntro } from '../components/BattleIntro';
-import { CardDrawSequence } from '../components/CardDrawSequence';
+import { DrawFlight, type DrawFlightItem } from '../components/DrawFlight';
+import { CombatMotion, type AnimMode } from '../components/CombatMotion';
 import { UpgradeCeremony } from '../components/UpgradeCeremony';
 import { BattleToast, Modal, Progress } from '../components/ui';
 import { canPlayCard, canSeraphineRevive, otherSide, validTargetUids } from '../engine/battle';
@@ -62,27 +63,33 @@ export function Battle() {
       return false;
     }
   });
-  const [skipAnim, setSkipAnim] = useState(() => {
+  const [animMode, setAnimMode] = useState<AnimMode>(() => {
     try {
-      return localStorage.getItem('sb-skipanim') === '1';
+      const saved = localStorage.getItem('sb-anim');
+      if (saved === 'full' || saved === 'reduced' || saved === 'off') return saved;
+      return localStorage.getItem('sb-skipanim') === '1' ? 'off' : 'full';
     } catch {
-      return false;
+      return 'full';
     }
   });
   const [introDoneFor, setIntroDoneFor] = useState<string | null>(null);
-  const [drawQueue, setDrawQueue] = useState<CardInstance[]>([]);
+  const [drawQueue, setDrawQueue] = useState<DrawFlightItem[]>([]);
+  const [combatBusy, setCombatBusy] = useState(false);
   const seenEvents = useRef(-1);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const battleId = battle?.id;
-  const focusSide: Side = battle ? (battle.p2.isAI ? 'p1' : battle.turn) : 'p1';
+  const skipAnim = animMode === 'off';
+  const reducedAnim = animMode === 'reduced';
   const introDone = !!battle && (skipAnim || introDoneFor === battle.id);
   const initialCards = useMemo(() => (battle ? battle.p1.hand.slice() : []), [battleId]);
   const hiddenUids = useMemo(() => {
     const hidden = new Set<string>();
     if (!battle) return hidden;
     if (!introDone) battle.p1.hand.forEach((c) => hidden.add(c.uid));
-    drawQueue.forEach((c) => hidden.add(c.uid));
+    drawQueue.forEach((it) => {
+      if (it.position === 'bottom') hidden.add(it.card.uid);
+    });
     return hidden;
   }, [battle, introDone, drawQueue]);
 
@@ -90,6 +97,7 @@ export function Battle() {
     seenEvents.current = battle?.eventSeq ?? 0;
     setDrawQueue([]);
     setCeremony(null);
+    setCombatBusy(false);
   }, [battleId]);
 
   useEffect(() => {
@@ -103,16 +111,19 @@ export function Battle() {
     if (!fresh.length) return;
     seenEvents.current = latest;
     if (!introDone || skipAnim) return;
-    const cards = fresh
-      .filter((e) => e.type === 'draw' && e.side === focusSide && e.cards?.length)
-      .flatMap((e) => e.cards ?? []);
-    if (!cards.length) return;
+    const bottom: Side = battle.p2.isAI ? 'p1' : battle.turn;
+    const items: DrawFlightItem[] = fresh
+      .filter((e) => e.type === 'draw' && e.cards?.length)
+      .flatMap((e) =>
+        (e.cards ?? []).map((card) => ({ card, position: (e.side === bottom ? 'bottom' : 'top') as 'top' | 'bottom' })),
+      );
+    if (!items.length) return;
     setDrawQueue((prev) => {
-      const seen = new Set(prev.map((c) => c.uid));
-      const add = cards.filter((c) => !seen.has(c.uid));
+      const seen = new Set(prev.map((it) => it.card.uid));
+      const add = items.filter((it) => !seen.has(it.card.uid));
       return add.length ? [...prev, ...add] : prev;
     });
-  }, [battle?.events, battle?.eventSeq, battle?.id, focusSide, introDone, skipAnim]);
+  }, [battle?.events, battle?.eventSeq, battle?.id, introDone, skipAnim]);
 
   useEffect(() => {
     if (!battle?.winner) return;
@@ -122,14 +133,15 @@ export function Battle() {
   }, [battle?.winner, battle?.id]);
 
   const toggleAnim = () => {
-    const next = !skipAnim;
-    setSkipAnim(next);
+    const next: AnimMode = animMode === 'full' ? 'reduced' : animMode === 'reduced' ? 'off' : 'full';
+    setAnimMode(next);
     try {
-      localStorage.setItem('sb-skipanim', next ? '1' : '0');
+      localStorage.setItem('sb-anim', next);
+      localStorage.setItem('sb-skipanim', next === 'off' ? '1' : '0');
     } catch {
       /* ignore */
     }
-    if (next && battle) {
+    if (next === 'off' && battle) {
       setIntroDoneFor(battle.id);
       setDrawQueue([]);
       setCeremony(null);
@@ -176,7 +188,7 @@ export function Battle() {
   const dataOf = (charId: string) => battle.data.characters.find((c) => c.id === charId)!;
   const cardOf = (cardId: string) => battle.data.cards.find((c) => c.id === cardId)!;
   const hand = me.hand;
-  const animating = !introDone || drawQueue.length > 0 || !!ceremony;
+  const animating = !introDone || drawQueue.length > 0 || !!ceremony || combatBusy;
 
   const avatarOf = (st: SideState) => {
     const c = st.characters.find((x) => x.role === 'main') ?? st.characters[0];
@@ -307,6 +319,7 @@ export function Battle() {
   const statusLine = (() => {
     if (battle.winner) return 'Trận đấu đã kết thúc';
     if (ceremony) return 'Nhân vật chính thức thăng cấp…';
+    if (combatBusy) return 'Đang giao chiến…';
     if (animating) return 'Đang lật bài…';
     if (pending?.kind === 'defender' && defenderSide) return `${battle[defenderSide].name}: chọn nhân vật phòng thủ!`;
     if (battle.phase === 'upgrade') return `${me.name} nhận điểm nâng cấp — chọn nhân vật!`;
@@ -329,12 +342,12 @@ export function Battle() {
   const hoveredSkillData = upgradeHoverChar ? dataOf(upgradeHoverChar.charId) : undefined;
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-x-hidden bg-abyss-950 text-slate-200 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden bg-abyss-950 text-slate-200 xl:h-[100dvh] xl:min-h-0 xl:overflow-hidden">
       <div className="pointer-events-none fixed inset-0 bg-radial-arena opacity-70" />
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_120%,rgba(154,123,255,0.12),transparent_55%)]" />
       <BattleToast />
 
-      <div className="relative mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-2 pb-2 pt-1 sm:px-3 lg:min-h-0">
+      <div className="relative mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-2 pb-2 pt-1 sm:px-3 xl:min-h-0">
         {/* top bar */}
         <div className="mb-0.5 flex flex-wrap items-center gap-2">
           <button
@@ -365,14 +378,16 @@ export function Battle() {
           <button
             className={cn(
               'rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition',
-              skipAnim
+              animMode === 'off'
                 ? 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-                : 'border-aurum-400/30 bg-aurum-500/10 text-aurum-200 hover:bg-aurum-500/20',
+                : animMode === 'reduced'
+                  ? 'border-sky-400/30 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
+                  : 'border-aurum-400/30 bg-aurum-500/10 text-aurum-200 hover:bg-aurum-500/20',
             )}
             onClick={toggleAnim}
-            title="Bật/tắt hoạt ảnh mở đầu trận, rút bài và nâng cấp"
+            title="Chu kỳ hoạt ảnh: Bật (đầy đủ) → Bớt (nhanh, không hiệu ứng phụ) → Tắt"
           >
-            ◇ Anim · {skipAnim ? 'Tắt' : 'Bật'}
+            ◇ Anim · {animMode === 'full' ? 'Bật' : animMode === 'reduced' ? 'Bớt' : 'Tắt'}
           </button>
           <button
             className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
@@ -458,10 +473,10 @@ export function Battle() {
           <div
             ref={stageRef}
             data-stage
-            className="relative grid flex-1 grid-cols-1 gap-2 lg:min-h-0 lg:grid-cols-[232px_minmax(0,1fr)_276px] xl:grid-cols-[248px_minmax(0,1fr)_296px]"
+            className="relative flex min-h-0 flex-1 flex-col gap-2 xl:block"
           >
-            {/* left zone — opponent */}
-            <aside className="order-3 flex min-h-0 flex-col gap-2 lg:order-1 lg:overflow-y-auto lg:pr-0.5">
+            {/* AI — top-left */}
+            <aside className="order-1 flex min-h-0 flex-col gap-2 xl:absolute xl:left-1 xl:top-1 xl:z-30 xl:w-[210px] 2xl:w-[286px]">
               {foeAvatar && (
                 <SideDock
                   key={`${battle.id}-${foe.side}`}
@@ -473,25 +488,11 @@ export function Battle() {
                 />
               )}
               <OpponentHand st={foe} />
-              <div className="flex items-center justify-between gap-2 px-1">
-                <Pile
-                  icon="⚰"
-                  label="Mộ"
-                  count={foe.graveyard.length}
-                  tone="border-rose-500/25"
-                  onClick={() => setGraveSide(foe.side)}
-                />
-                <p className="text-right text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  Deck <span className="font-display text-xs font-bold text-white">{foe.deck.length}</span>
-                  <span className="mx-2 text-white/10">|</span>
-                  Tay <span className="font-display text-xs font-bold text-white">{foe.hand.length}</span>
-                </p>
-              </div>
             </aside>
 
-            {/* center zone — battlefield */}
-            <div className="order-1 flex min-h-0 flex-col justify-center gap-1 lg:order-2">
-              <div className="mb-1 flex items-center gap-1.5 lg:hidden" data-mobile-hp>
+            {/* center battlefield */}
+            <div className="order-2 flex min-h-0 flex-col justify-center gap-1 xl:mx-auto xl:h-full xl:max-w-[860px] xl:px-2">
+              <div className="mb-1 flex items-center gap-1.5 xl:hidden" data-mobile-hp>
                 <div className="panel flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1">
                   <span className="shrink-0 text-[9px] font-bold text-rose-300">Đ</span>
                   <span className="min-w-0 truncate text-[10px] font-semibold text-white">{foe.name}</span>
@@ -517,7 +518,7 @@ export function Battle() {
                 </div>
               </div>
 
-              <div className="hidden items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-rose-300/70 lg:flex">
+              <div className="hidden items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-rose-300/70 xl:flex">
                 <span className="h-px w-8 bg-gradient-to-r from-transparent to-rose-400/40" />
                 {foe.name}
                 <span className="h-px w-8 bg-gradient-to-l from-transparent to-rose-400/40" />
@@ -562,8 +563,28 @@ export function Battle() {
               </div>
             </div>
 
-            {/* right zone — player identity + hand */}
-            <aside className="order-2 flex min-h-0 flex-col gap-2 lg:order-3">
+            {/* two deck stacks — right edge, vertically centered */}
+            <div className="hidden xl:absolute xl:right-2 xl:top-1/2 xl:z-30 xl:flex xl:-translate-y-1/2 xl:flex-col xl:items-center xl:gap-3">
+              <DeckGroup st={foe} position="top" label="Đối thủ" onGrave={() => setGraveSide(foe.side)} />
+              <div className="h-px w-12 bg-white/10" />
+              <DeckGroup st={me} position="bottom" label="Bạn" onGrave={() => setGraveSide(me.side)} />
+            </div>
+
+            {/* player — bottom-left */}
+            <aside className="order-3 flex flex-col gap-1.5 xl:absolute xl:bottom-1 xl:left-1 xl:z-30 xl:w-[210px] 2xl:w-[286px]">
+              <ReserveChip
+                char={reserve}
+                data={reserve ? dataOf(reserve.charId) : undefined}
+                onClick={
+                  !animating && isMyTurn && !pending && !battle.winner && reserve?.alive
+                    ? () => {
+                        setSwapOpen(true);
+                        setPick(null);
+                        setAttackMode(false);
+                      }
+                    : undefined
+                }
+              />
               {meAvatar && (
                 <SideDock
                   key={`${battle.id}-${me.side}`}
@@ -571,47 +592,26 @@ export function Battle() {
                   battle={battle}
                   data={meAvatar.data}
                   char={meAvatar.char}
-                  align="right"
+                  align="left"
                 />
               )}
-
-              <div className="flex items-center gap-1.5">
-                <ReserveChip
-                  char={reserve}
-                  data={reserve ? dataOf(reserve.charId) : undefined}
-                  onClick={
-                    !animating && isMyTurn && !pending && !battle.winner && reserve?.alive
-                      ? () => {
-                          setSwapOpen(true);
-                          setPick(null);
-                          setAttackMode(false);
-                        }
-                      : undefined
-                  }
-                />
-                <Pile
-                  icon="⚰"
-                  label="Mộ"
-                  count={me.graveyard.length}
-                  tone="border-rose-500/25"
-                  onClick={() => setGraveSide(me.side)}
-                />
-              </div>
-
-              <div className="flex min-h-0 flex-1 flex-col">
-                <HandColumn
-                  hand={hand}
-                  hiddenUids={hiddenUids}
-                  cardOf={cardOf}
-                  dataOf={dataOf}
-                  handReason={handReason}
-                  selectedCardUid={pick?.cardUid}
-                  startCard={startCard}
-                />
-              </div>
             </aside>
 
-            <FxLayer battle={battle} stageRef={stageRef} lowFx={lowFx} />
+            {/* hand — bottom-right */}
+            <div className="order-4 xl:absolute xl:bottom-1 xl:right-2 xl:z-40 xl:w-[clamp(240px,18vw,420px)]">
+              <HandColumn
+                hand={hand}
+                hiddenUids={hiddenUids}
+                cardOf={cardOf}
+                dataOf={dataOf}
+                handReason={handReason}
+                selectedCardUid={pick?.cardUid}
+                startCard={startCard}
+              />
+            </div>
+
+            <CombatMotion battle={battle} stageRef={stageRef} mode={animMode} onBusyChange={setCombatBusy} />
+            <FxLayer battle={battle} stageRef={stageRef} lowFx={lowFx} animMode={animMode} />
           </div>
         </main>
       </div>
@@ -903,15 +903,13 @@ export function Battle() {
       )}
 
       {introDone && drawQueue.length > 0 && !ceremony && (
-        <CardDrawSequence
-          key={drawQueue[0]?.uid ?? 'draw'}
-          cards={drawQueue}
+        <DrawFlight
+          key={drawQueue[0]?.card.uid ?? 'draw'}
+          items={drawQueue}
           cardOf={cardOf}
           dataOf={dataOf}
-          sideName={me.name}
-          position="bottom"
+          reduced={reducedAnim}
           onDone={() => setDrawQueue([])}
-          onSkip={() => setDrawQueue([])}
         />
       )}
 
@@ -979,46 +977,90 @@ function SummonSlot({ st, events }: { st: SideState; events: BattleEvent[] }) {
   );
 }
 
-function Pile({
-  icon,
+function DeckGroup({
+  st,
+  position,
   label,
-  count,
-  tone,
-  tilt,
-  onClick,
+  onGrave,
 }: {
-  icon: string;
+  st: SideState;
+  position: 'top' | 'bottom';
   label: string;
-  count: number;
-  tone: string;
-  tilt?: string;
-  onClick?: () => void;
+  onGrave: () => void;
 }) {
   return (
-    <div
-      data-pile={label.toLowerCase()}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (!onClick) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-      title={onClick ? `Xem ${label.toLowerCase()}` : undefined}
-      className={cn(
-        'relative flex h-[50px] w-[50px] shrink-0 select-none flex-col items-center justify-center gap-0.5 rounded-lg border bg-abyss-900/80 px-1 py-1 text-center transition',
-        tone,
-        tilt,
-        onClick && 'cursor-pointer hover:rotate-0 hover:border-white/30',
-      )}
-    >
-      <span className="absolute inset-x-1.5 top-1 h-1 rounded-full bg-white/[0.06]" />
-      <span className="text-[10px] leading-none text-slate-400">{icon}</span>
-      <span className="font-display text-sm font-bold leading-none text-white">{count}</span>
-      <span className="text-[6px] font-bold uppercase tracking-[0.18em] text-slate-500">{label}</span>
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-[7px] font-bold uppercase tracking-[0.22em] text-slate-500">{label}</span>
+      <div className="flex items-end gap-2">
+        <DeckStack st={st} position={position} />
+        <GraveStack count={st.graveyard.length} onClick={onGrave} />
+      </div>
+    </div>
+  );
+}
+
+function DeckStack({ st, position }: { st: SideState; position: 'top' | 'bottom' }) {
+  const count = st.deck.length;
+  const layers = count === 0 ? 0 : Math.min(5, Math.max(1, Math.ceil(count / 5)));
+  return (
+    <div data-deck-stack={position} data-pile="deck" className="group relative" title={`Chồng bài úp — còn ${count} lá`}>
+      <div className="relative h-[88px] w-[64px]">
+        {Array.from({ length: layers }).map((_, i) => {
+          const offset = (layers - 1 - i) * 1.6;
+          return (
+            <div
+              key={i}
+              className="absolute inset-0 overflow-hidden rounded-lg border border-aurum-400/45 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_8px_18px_-8px_rgba(0,0,0,0.95)]"
+              style={{ transform: `translate(${offset}px, ${offset}px)` }}
+            >
+              <span className="absolute inset-1 rounded border border-aurum-400/15" />
+            </div>
+          );
+        })}
+        {count > 0 ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg border border-aurum-400/60 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)]">
+            <span className="absolute inset-1.5 rounded border border-aurum-400/20" />
+            <span className="rune absolute inset-3 opacity-25" />
+            <span className="relative font-display text-lg font-extrabold tracking-[0.12em] text-aurum-300/90">SB</span>
+            <span className="relative text-[6px] font-bold uppercase tracking-[0.28em] text-slate-500">Soulbound</span>
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-white/15 bg-white/[0.015] text-slate-600">
+            <span className="text-lg leading-none">◌</span>
+            <span className="text-[7px] font-bold uppercase tracking-wider">Trống</span>
+          </div>
+        )}
+      </div>
+      <span className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-abyss-950/95 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-lg backdrop-blur transition group-hover:opacity-100">
+        Còn <span className="font-display font-bold text-aurum-300">{count}</span> lá
+      </span>
+      <p className="mt-1 text-center text-[7px] font-bold uppercase tracking-[0.18em] text-slate-500">Bài úp</p>
+    </div>
+  );
+}
+
+function GraveStack({ count, onClick }: { count: number; onClick: () => void }) {
+  const layers = count === 0 ? 0 : Math.min(3, Math.ceil(count / 4));
+  return (
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={onClick}
+        title={`Mở Mộ — ${count} lá`}
+        className="relative flex h-[62px] w-[44px] items-end justify-center rounded-lg border border-rose-500/25 bg-abyss-900/80 transition hover:border-rose-400/50 hover:bg-abyss-800/80"
+      >
+        {Array.from({ length: layers }).map((_, i) => (
+          <span
+            key={i}
+            className="absolute inset-x-1 top-1 bottom-1 rounded border border-rose-400/20 bg-[linear-gradient(160deg,#1c1430,#0b0a14)]"
+            style={{ transform: `rotate(${(i - (layers - 1) / 2) * 4}deg)` }}
+          />
+        ))}
+        <span className="relative pb-1 text-sm text-rose-300/80 group-hover:text-rose-200">⚰</span>
+      </button>
+      <span className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-abyss-950/95 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-lg backdrop-blur transition group-hover:opacity-100">
+        Mộ · <span className="font-display font-bold text-rose-300">{count}</span> lá
+      </span>
     </div>
   );
 }
@@ -1048,17 +1090,14 @@ function ArenaRow({
   const field = [...st.characters]
     .filter((c) => c.inBattle)
     .sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
-  const deck = <Pile icon="🂠" label="Deck" count={st.deck.length} tone="border-white/10" />;
   const summon = <SummonSlot st={st} events={battle.events} />;
 
   return (
-    <section data-arena={position} className={cn('relative w-full', isTop ? 'pt-0.5' : 'pb-0.5')}>
+    <section data-arena={position} className={cn('relative w-full overflow-visible', isTop ? 'pt-0.5' : 'pb-0.5')}>
       <div className="flex w-full items-center justify-center gap-1.5 sm:gap-3">
-        <div className="hidden w-[58px] shrink-0 flex-col items-center gap-1 sm:flex">
-          {isTop ? deck : summon}
-        </div>
+        <div className="hidden w-[52px] shrink-0 flex-col items-center gap-1 sm:flex">{summon}</div>
 
-        <div className="mx-auto grid w-full max-w-[540px] grid-cols-3 gap-1.5 sm:gap-2 [@media(min-height:940px)]:max-w-[620px]">
+        <div className="mx-auto grid w-full max-w-[600px] grid-cols-3 gap-4 [@media(min-height:980px)]:max-w-[620px] [@media(min-height:1100px)]:max-w-[660px]">
           {[0, 1, 2].map((i) => {
             const c = field[i];
             if (!c) {
@@ -1074,25 +1113,25 @@ function ArenaRow({
             }
             const targetable = canTarget(c);
             return (
-              <div key={c.uid} data-char={c.uid} className="min-w-0">
-                <BattleCharacterCard
-                  char={c}
-                  data={dataOf(c.charId)}
-                  events={battle.events}
-                  targetable={targetable}
-                  hostile={c.side !== mySide}
-                  dimmed={selecting}
-                  selected={selectedUid === c.uid}
-                  onClick={() => onCharClick(c)}
-                />
+              <div key={c.uid} data-char={c.uid} className="min-w-0 overflow-visible">
+                <div data-char-motion className="relative">
+                  <BattleCharacterCard
+                    char={c}
+                    data={dataOf(c.charId)}
+                    events={battle.events}
+                    targetable={targetable}
+                    hostile={c.side !== mySide}
+                    dimmed={selecting}
+                    selected={selectedUid === c.uid}
+                    onClick={() => onCharClick(c)}
+                  />
+                </div>
               </div>
             );
           })}
         </div>
 
-        <div className="hidden w-[58px] shrink-0 flex-col items-center gap-1 sm:flex">
-          {isTop ? summon : deck}
-        </div>
+        <div className="hidden w-[52px] shrink-0 flex-col items-center gap-1 sm:flex">{summon}</div>
       </div>
     </section>
   );
@@ -1272,81 +1311,35 @@ function SideDock({
 
 function OpponentHand({ st }: { st: SideState }) {
   const count = st.hand.length;
-  const prev = useRef(count);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [flying, setFlying] = useState<{ id: number; from: { x: number; y: number }; to: { x: number; y: number }; rot: number }[]>([]);
-
-  useEffect(() => {
-    const diff = count - prev.current;
-    prev.current = count;
-    if (diff <= 0) return;
-    const raf = requestAnimationFrame(() => {
-      const deck = document.querySelector('[data-arena="top"] [data-pile="deck"]');
-      const hand = wrapRef.current?.getBoundingClientRect();
-      const dr = deck?.getBoundingClientRect();
-      if (!dr || dr.width === 0 || !hand) return;
-      const from = { x: dr.left + dr.width / 2, y: dr.top + dr.height / 2 };
-      const to = { x: hand.left + Math.min(hand.width - 26, 40), y: hand.top + 26 };
-      const items = Array.from({ length: Math.min(diff, 4) }).map((_, i) => ({
-        id: Date.now() + i,
-        from,
-        to,
-        rot: (i % 2 === 0 ? -1 : 1) * (4 + i * 3),
-      }));
-      setFlying((f) => [...f, ...items]);
-      window.setTimeout(() => {
-        setFlying((f) => f.filter((x) => !items.some((it) => it.id === x.id)));
-      }, 1500);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [count, st.side]);
-
   const shown = Math.min(count, 6);
 
   return (
-    <>
-      <div ref={wrapRef} data-opponent-hand className="panel relative flex items-center gap-2 p-2">
-        <div className="relative h-[52px] w-[96px] shrink-0">
-          {Array.from({ length: shown }).map((_, i) => (
-            <div
-              key={i}
-              className="absolute top-0 flex h-[50px] w-[34px] items-center justify-center overflow-hidden rounded-md border border-aurum-400/40 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_6px_14px_-6px_rgba(0,0,0,0.9)]"
-              style={{ left: i * 11, transform: `rotate(${(i - (shown - 1) / 2) * 3}deg)` }}
-            >
-              <span className="absolute inset-1 rounded border border-aurum-400/15" />
-              <span className="font-display text-[9px] font-bold tracking-[0.12em] text-aurum-300/80">SB</span>
-            </div>
-          ))}
-          {count === 0 && (
-            <div className="flex h-[50px] w-[34px] items-center justify-center rounded-md border border-dashed border-white/10 text-[8px] text-slate-600">
-              0
-            </div>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Bài úp</p>
-          <p className="font-display text-lg font-extrabold leading-tight text-white">
-            {count} <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">lá</span>
-          </p>
-          <p className="truncate text-[9px] text-slate-500">Chỉ lưng bài — không lộ nội dung</p>
-        </div>
-      </div>
-
-      <div className="pointer-events-none fixed inset-0 z-[85]">
-        {flying.map((f) => (
-          <motion.div
-            key={f.id}
-            className="absolute flex h-[50px] w-[34px] items-center justify-center overflow-hidden rounded-md border border-aurum-400/50 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.9)]"
-            initial={{ x: f.from.x - 17, y: f.from.y - 25, opacity: 0, scale: 0.6, rotate: 0 }}
-            animate={{ x: f.to.x - 17, y: f.to.y - 25, opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.92], rotate: f.rot }}
-            transition={{ duration: 1.1, times: [0, 0.15, 0.82, 1], ease: 'easeInOut' }}
+    <div data-opponent-hand className="panel relative flex items-center gap-2 p-2">
+      <div className="relative h-[52px] w-[96px] shrink-0">
+        {Array.from({ length: shown }).map((_, i) => (
+          <div
+            key={i}
+            className="absolute top-0 flex h-[50px] w-[34px] items-center justify-center overflow-hidden rounded-md border border-aurum-400/40 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_6px_14px_-6px_rgba(0,0,0,0.9)]"
+            style={{ left: i * 11, transform: `rotate(${(i - (shown - 1) / 2) * 3}deg)` }}
           >
-            <span className="absolute inset-1 rounded border border-aurum-400/20" />
+            <span className="absolute inset-1 rounded border border-aurum-400/15" />
             <span className="font-display text-[9px] font-bold tracking-[0.12em] text-aurum-300/80">SB</span>
-          </motion.div>
+          </div>
         ))}
+        {count === 0 && (
+          <div className="flex h-[50px] w-[34px] items-center justify-center rounded-md border border-dashed border-white/10 text-[8px] text-slate-600">
+            0
+          </div>
+        )}
       </div>
-    </>
+      <div className="min-w-0 flex-1">
+        <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Bài úp</p>
+        <p className="font-display text-lg font-extrabold leading-tight text-white">
+          {count} <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">lá</span>
+        </p>
+        <p className="truncate text-[9px] text-slate-500">Chỉ lưng bài — không lộ nội dung</p>
+      </div>
+    </div>
   );
 }
 

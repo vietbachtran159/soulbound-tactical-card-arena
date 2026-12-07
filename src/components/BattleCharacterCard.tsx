@@ -93,9 +93,8 @@ export function BattleCharacterCard({
   const reserve = !char.inBattle;
   const isMain = char.isMainCharacter;
 
-  const hpTone = char.maxHp > char.baseHp ? 'text-emerald-300' : char.hp < char.maxHp ? 'text-rose-300' : 'text-white';
-  const atkTone = char.atk > char.baseAtk ? 'text-emerald-300' : char.atk < char.baseAtk ? 'text-rose-300' : 'text-white';
   const hpPct = Math.max(0, Math.min(100, (char.hp / Math.max(1, char.maxHp)) * 100));
+  const statStroke = { WebkitTextStroke: '2px #07030d', paintOrder: 'stroke fill' as const };
 
   const counters: { key: string; icon: string; value: number; title: string; tone: string }[] = [];
   if (char.humor > 0) counters.push({ key: 'humor', icon: '🎭', value: char.humor, title: 'Hài hước', tone: 'text-pink-200' });
@@ -157,7 +156,8 @@ export function BattleCharacterCard({
           selected && 'ring-2 ring-aurum-300',
         )}
       >
-        <div className="relative aspect-[3/4] overflow-hidden rounded-[14px] bg-abyss-950">
+        <div className="relative aspect-[3/4] [container-type:inline-size]">
+          <div className="absolute inset-0 overflow-hidden rounded-[14px] bg-abyss-950">
           <ArtPortrait
             src={data.art}
             name={data.name}
@@ -223,33 +223,6 @@ export function BattleCharacterCard({
             </div>
           </div>
 
-          <div
-            className="absolute bottom-1.5 left-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-lg border border-sky-300/50 bg-abyss-950/90 shadow-[0_2px_10px_rgba(0,0,0,0.7)] backdrop-blur-sm"
-            title={`ATK ${char.atk} (gốc ${char.baseAtk})`}
-          >
-            <SwordIcon className="absolute h-4 w-4 text-sky-300/90" />
-            <span className={cn('relative font-display text-[13px] font-extrabold leading-none drop-shadow', atkTone)}>{char.atk}</span>
-          </div>
-
-          <div className="absolute bottom-1.5 right-1.5 z-20 flex flex-col items-center gap-1">
-            {char.inBattle && char.shield > 0 && (
-              <div
-                className="relative flex h-5 w-5 items-center justify-center rounded-full border border-emerald-300/60 bg-abyss-950/90 shadow-[0_0_10px_rgba(74,222,128,0.45)]"
-                title={`Shield ${char.shield}`}
-              >
-                <ShieldIcon className="absolute h-3.5 w-3.5 text-emerald-400/90" />
-                <span className="relative font-display text-[9px] font-extrabold leading-none text-white">{char.shield}</span>
-              </div>
-            )}
-            <div
-              className="relative flex h-8 w-7 items-center justify-center"
-              title={`HP ${char.hp}/${char.maxHp} (gốc ${char.baseHp})`}
-            >
-              <DropIcon className="absolute h-8 w-7 text-rose-500 drop-shadow-[0_2px_8px_rgba(244,63,94,0.55)]" />
-              <span className={cn('relative mt-0.5 font-display text-[13px] font-extrabold leading-none drop-shadow', hpTone)}>{char.hp}</span>
-            </div>
-          </div>
-
           <AnimatePresence>
             {floats.map((f) => (
               <motion.span
@@ -291,6 +264,43 @@ export function BattleCharacterCard({
               Mục tiêu
             </div>
           )}
+          </div>
+
+          <div
+            className="absolute z-30 flex items-center justify-center rounded-xl border border-sky-300/60 bg-abyss-950/95 shadow-[0_3px_12px_rgba(0,0,0,0.8)] backdrop-blur-sm"
+            style={{ width: '13cqw', height: '13cqw', left: '-3.5%', bottom: '-3.5%' }}
+            title={`ATK ${char.atk} (gốc ${char.baseAtk})`}
+          >
+            <SwordIcon className="absolute h-[70%] w-[70%] text-sky-300/90" />
+            <span className="relative mt-[2%] font-display text-[7cqw] font-extrabold leading-none text-white" style={statStroke}>
+              {char.atk}
+            </span>
+          </div>
+
+          <div className="absolute z-30 flex flex-col items-center gap-[1cqw]" style={{ right: '-3.5%', bottom: '-3.5%' }}>
+            {char.inBattle && char.shield > 0 && (
+              <div
+                className="relative flex items-center justify-center rounded-full border border-emerald-300/60 bg-abyss-950/95 shadow-[0_0_12px_rgba(74,222,128,0.5)]"
+                style={{ width: '9.5cqw', height: '9.5cqw' }}
+                title={`Shield ${char.shield}`}
+              >
+                <ShieldIcon className="absolute h-[74%] w-[74%] text-emerald-400/90" />
+                <span className="relative font-display text-[4.6cqw] font-extrabold leading-none text-white" style={statStroke}>
+                  {char.shield}
+                </span>
+              </div>
+            )}
+            <div
+              className="relative flex items-center justify-center"
+              style={{ width: '13cqw', height: '16cqw' }}
+              title={`HP ${char.hp}/${char.maxHp} (gốc ${char.baseHp})`}
+            >
+              <DropIcon className="absolute h-full w-full text-rose-500 drop-shadow-[0_3px_10px_rgba(244,63,94,0.65)]" />
+              <span className="relative mt-[8%] font-display text-[6.4cqw] font-extrabold leading-none text-white" style={statStroke}>
+                {char.hp}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </motion.div>

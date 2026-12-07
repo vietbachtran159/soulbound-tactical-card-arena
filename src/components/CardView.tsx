@@ -3,7 +3,7 @@ import type { CardData, CharacterData } from '../engine/types';
 import { ArtPortrait } from './ArtPortrait';
 import { TAG_COLORS, TAG_LABELS, cardAccent, charEmblem, cn } from '../lib/ui';
 
-type Size = 'sm' | 'md' | 'lg';
+type Size = 'xs' | 'sm' | 'md' | 'lg';
 
 interface Props {
   card: CardData;
@@ -16,9 +16,11 @@ interface Props {
   onDragStart?: (e: React.DragEvent) => void;
   className?: string;
   showFull?: boolean;
+  disableHover?: boolean;
 }
 
 const SIZES: Record<Size, { wrap: string; art: string; name: string; desc: string; cost: string }> = {
+  xs: { wrap: 'w-[112px] h-[160px] p-1.5', art: 'h-[60px]', name: 'text-[9px]', desc: 'text-[8px] leading-snug', cost: 'h-5 w-5 text-[10px]' },
   sm: { wrap: 'w-[124px] h-[178px] p-1.5', art: 'h-[70px]', name: 'text-[10px]', desc: 'text-[9px] leading-snug', cost: 'h-6 w-6 text-[11px]' },
   md: { wrap: 'w-[150px] h-[214px] p-2', art: 'h-[88px]', name: 'text-[11px]', desc: 'text-[10px] leading-snug', cost: 'h-7 w-7 text-xs' },
   lg: { wrap: 'w-[190px] h-[272px] p-2.5', art: 'h-[122px]', name: 'text-sm', desc: 'text-[11px] leading-relaxed', cost: 'h-8 w-8 text-sm' },
@@ -35,6 +37,7 @@ export function CardView({
   onDragStart,
   className,
   showFull,
+  disableHover,
 }: Props) {
   const accent = cardAccent(card);
   const colors = TAG_COLORS[accent];
@@ -44,7 +47,7 @@ export function CardView({
 
   return (
     <motion.div
-      whileHover={disabled ? {} : { y: -8, scale: 1.05, zIndex: 40 }}
+      whileHover={disabled || disableHover ? {} : { y: -8, scale: 1.05, zIndex: 40 }}
       transition={{ type: 'spring', stiffness: 320, damping: 24 }}
       draggable={!disabled}
       onDragStartCapture={onDragStart}
