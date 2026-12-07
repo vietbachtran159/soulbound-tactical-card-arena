@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useBattleStore } from '../store/battleStore';
 import { CardView } from '../components/CardView';
-import { CharacterUnit } from '../components/CharacterUnit';
 import { ArtPortrait } from '../components/ArtPortrait';
+import { BattleCharacterCard } from '../components/BattleCharacterCard';
+import { HandColumn } from '../components/HandColumn';
 import { FxLayer } from '../components/FxLayer';
 import { BattleIntro } from '../components/BattleIntro';
 import { CardDrawSequence } from '../components/CardDrawSequence';
+import { UpgradeCeremony } from '../components/UpgradeCeremony';
 import { BattleToast, Modal, Progress } from '../components/ui';
 import { canPlayCard, canSeraphineRevive, otherSide, validTargetUids } from '../engine/battle';
-import type { BattleEvent, BattleState, CardData, CardInstance, CharacterData, CharacterInstance, LogEntry, Role, Side, SideState } from '../engine/types';
+import type { BattleEvent, BattleState, CardInstance, CharacterData, CharacterInstance, LogEntry, Role, Side, SideState } from '../engine/types';
 import { DIFFICULTY_LABELS, MODE_LABELS, charEmblem, cn, formatDuration } from '../lib/ui';
 
 interface PickState {
@@ -20,6 +22,14 @@ interface PickState {
   kind: 'ally' | 'enemy' | 'twoAllies' | 'deadAlly';
   valid: string[];
   chosen: string[];
+}
+
+interface CeremonyState {
+  side: Side;
+  uid: string;
+  hpGain: number;
+  atkGain: number;
+  newSkill: boolean;
 }
 
 export function Battle() {
@@ -43,6 +53,8 @@ export function Battle() {
   const [logOpen, setLogOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [graveSide, setGraveSide] = useState<Side | null>(null);
+  const [ceremony, setCeremony] = useState<CeremonyState | null>(null);
+  const [upgradeHover, setUpgradeHover] = useState<string | null>(null);
   const [lowFx, setLowFx] = useState(() => {
     try {
       return localStorage.getItem('sb-lowfx') === '1';
@@ -77,6 +89,7 @@ export function Battle() {
   useEffect(() => {
     seenEvents.current = battle?.eventSeq ?? 0;
     setDrawQueue([]);
+    setCeremony(null);
   }, [battleId]);
 
   useEffect(() => {
@@ -105,6 +118,7 @@ export function Battle() {
     if (!battle?.winner) return;
     setIntroDoneFor(battle.id);
     setDrawQueue([]);
+    setCeremony(null);
   }, [battle?.winner, battle?.id]);
 
   const toggleAnim = () => {
@@ -118,6 +132,7 @@ export function Battle() {
     if (next && battle) {
       setIntroDoneFor(battle.id);
       setDrawQueue([]);
+      setCeremony(null);
     }
   };
 
@@ -143,6 +158,7 @@ export function Battle() {
     setAttackMode(false);
     setReviveMode(false);
     setSwapOpen(false);
+    setUpgradeHover(null);
   }, [battleId, activeTurn]);
 
   if (!battle) return null;
@@ -160,16 +176,20 @@ export function Battle() {
   const dataOf = (charId: string) => battle.data.characters.find((c) => c.id === charId)!;
   const cardOf = (cardId: string) => battle.data.cards.find((c) => c.id === cardId)!;
   const hand = me.hand;
-  const animating = !introDone || drawQueue.length > 0;
+  const animating = !introDone || drawQueue.length > 0 || !!ceremony;
 
-  const avatarChar = me.characters.find((c) => c.role === 'main') ?? me.characters[0];
-  const avatarData = avatarChar ? dataOf(avatarChar.charId) : undefined;
+  const avatarOf = (st: SideState) => {
+    const c = st.characters.find((x) => x.role === 'main') ?? st.characters[0];
+    return c ? { char: c, data: dataOf(c.charId) } : undefined;
+  };
+  const meAvatar = avatarOf(me);
+  const foeAvatar = avatarOf(foe);
   const selecting = !!pick || attackMode || reviveMode || !!defenderSide;
 
   const reviveCheck = canSeraphineRevive(battle, bottomSide);
 
   const handReason = (uid: string): string | undefined => {
-    if (animating) return 'Đang hoạt ảnh rút bài';
+    if (animating) return 'Đang hoạt ảnh';
     if (battle.winner) return 'Trận đã kết thúc';
     if (!isMyTurn) return 'Chưa đến lượt của bạn';
     if (pending) return 'Đang chờ hành động khác';
@@ -257,14 +277,36 @@ export function Battle() {
 
   const reserve = me.characters.find((c) => c.role === 'reserve');
   const mainChar = me.characters.find((c) => c.role === 'main');
-  const fieldChars = me.characters.filter((c) => c.inBattle);
   const swapCost = battle.rules.swapCost;
   const reserveDeckSize = reserve ? Object.values(reserve.cardQty).reduce((s, n) => s + n, 0) : 0;
   const upgradeCandidates = me.characters.filter((c) => c.alive && c.inBattle);
   const eligibleUpgrades = upgradeCandidates.filter((c) => !c.upgraded);
 
+  const handleUpgrade = (uid: string) => {
+    if (animating || battle.phase !== 'upgrade') return;
+    const side = bottomSide;
+    const before = battle[side].characters.find((c) => c.uid === uid);
+    if (!before || before.upgraded) return;
+    upgrade(uid);
+    const nb = useBattleStore.getState().battle;
+    if (!nb || nb === battle) return;
+    const after = nb[side].characters.find((c) => c.uid === uid);
+    if (!after?.upgraded) return;
+    setUpgradeHover(null);
+    if (!nb.winner && !skipAnim) {
+      setCeremony({
+        side,
+        uid,
+        hpGain: nb.rules.upgradeHp,
+        atkGain: nb.rules.upgradeAtk,
+        newSkill: !before.mainSkillUnlocked,
+      });
+    }
+  };
+
   const statusLine = (() => {
     if (battle.winner) return 'Trận đấu đã kết thúc';
+    if (ceremony) return 'Nhân vật chính thức thăng cấp…';
     if (animating) return 'Đang lật bài…';
     if (pending?.kind === 'defender' && defenderSide) return `${battle[defenderSide].name}: chọn nhân vật phòng thủ!`;
     if (battle.phase === 'upgrade') return `${me.name} nhận điểm nâng cấp — chọn nhân vật!`;
@@ -281,13 +323,18 @@ export function Battle() {
     setReviveMode(false);
   };
 
+  const ceremonyChar = ceremony ? battle[ceremony.side].characters.find((c) => c.uid === ceremony.uid) : undefined;
+  const ceremonyData = ceremonyChar ? dataOf(ceremonyChar.charId) : undefined;
+  const upgradeHoverChar = upgradeHover ? upgradeCandidates.find((c) => c.uid === upgradeHover) : undefined;
+  const hoveredSkillData = upgradeHoverChar ? dataOf(upgradeHoverChar.charId) : undefined;
+
   return (
-    <div className="relative flex min-h-screen flex-col bg-abyss-950 text-slate-200">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden bg-abyss-950 text-slate-200 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
       <div className="pointer-events-none fixed inset-0 bg-radial-arena opacity-70" />
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_120%,rgba(154,123,255,0.12),transparent_55%)]" />
       <BattleToast />
 
-      <div className="relative mx-auto flex w-full max-w-[1800px] flex-1 flex-col px-2 pb-0 pt-1 sm:px-3">
+      <div className="relative mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-2 pb-2 pt-1 sm:px-3 lg:min-h-0">
         {/* top bar */}
         <div className="mb-0.5 flex flex-wrap items-center gap-2">
           <button
@@ -323,7 +370,7 @@ export function Battle() {
                 : 'border-aurum-400/30 bg-aurum-500/10 text-aurum-200 hover:bg-aurum-500/20',
             )}
             onClick={toggleAnim}
-            title="Bật/tắt hoạt ảnh mở đầu trận và lật bài khi rút"
+            title="Bật/tắt hoạt ảnh mở đầu trận, rút bài và nâng cấp"
           >
             ◇ Anim · {skipAnim ? 'Tắt' : 'Bật'}
           </button>
@@ -339,7 +386,7 @@ export function Battle() {
         </div>
 
         {/* command bar — kept outside the center void */}
-        <div className="relative z-10 mb-0.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-white/[0.08] bg-abyss-900/75 px-2.5 py-0.5 backdrop-blur">
+        <div className="relative z-10 mb-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-white/[0.08] bg-abyss-900/75 px-2.5 py-0.5 backdrop-blur">
           <div className="flex min-w-0 items-center gap-2">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', isMyTurn ? 'animate-pulse bg-emerald-400' : 'animate-pulse bg-rose-400')} />
             <p className="text-center text-xs font-semibold text-slate-200">{statusLine}</p>
@@ -411,15 +458,72 @@ export function Battle() {
           <div
             ref={stageRef}
             data-stage
-            className="relative grid min-h-0 flex-1 grid-cols-[46px_minmax(0,1fr)_96px] gap-1 sm:grid-cols-[56px_minmax(0,1fr)_116px] sm:gap-2"
+            className="relative grid flex-1 grid-cols-1 gap-2 lg:min-h-0 lg:grid-cols-[232px_minmax(0,1fr)_276px] xl:grid-cols-[248px_minmax(0,1fr)_296px]"
           >
-            {/* left rail — player SP */}
-            <div data-sp-rail className="flex items-center justify-center">
-              <SpRail st={me} />
-            </div>
+            {/* left zone — opponent */}
+            <aside className="order-3 flex min-h-0 flex-col gap-2 lg:order-1 lg:overflow-y-auto lg:pr-0.5">
+              {foeAvatar && (
+                <SideDock
+                  key={`${battle.id}-${foe.side}`}
+                  st={foe}
+                  battle={battle}
+                  data={foeAvatar.data}
+                  char={foeAvatar.char}
+                  align="left"
+                />
+              )}
+              <OpponentHand st={foe} />
+              <div className="flex items-center justify-between gap-2 px-1">
+                <Pile
+                  icon="⚰"
+                  label="Mộ"
+                  count={foe.graveyard.length}
+                  tone="border-rose-500/25"
+                  onClick={() => setGraveSide(foe.side)}
+                />
+                <p className="text-right text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  Deck <span className="font-display text-xs font-bold text-white">{foe.deck.length}</span>
+                  <span className="mx-2 text-white/10">|</span>
+                  Tay <span className="font-display text-xs font-bold text-white">{foe.hand.length}</span>
+                </p>
+              </div>
+            </aside>
 
-            <div className="flex min-h-0 flex-col">
-              <ArenaSide
+            {/* center zone — battlefield */}
+            <div className="order-1 flex min-h-0 flex-col justify-center gap-1 lg:order-2">
+              <div className="mb-1 flex items-center gap-1.5 lg:hidden" data-mobile-hp>
+                <div className="panel flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1">
+                  <span className="shrink-0 text-[9px] font-bold text-rose-300">Đ</span>
+                  <span className="min-w-0 truncate text-[10px] font-semibold text-white">{foe.name}</span>
+                  <Progress
+                    value={Math.max(0, Math.min(100, (foe.hp / Math.max(1, battle.rules.playerHp)) * 100))}
+                    max={100}
+                    className="h-1 min-w-[28px] flex-1"
+                    barClass="from-rose-600 to-orange-400"
+                  />
+                  <span className="shrink-0 font-display text-[10px] font-bold text-white">{foe.hp}</span>
+                </div>
+                <span className="shrink-0 text-[9px] font-bold text-slate-600">VS</span>
+                <div className="panel flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1">
+                  <span className="shrink-0 text-[9px] font-bold text-soul-300">B</span>
+                  <span className="min-w-0 truncate text-[10px] font-semibold text-white">{me.name}</span>
+                  <Progress
+                    value={Math.max(0, Math.min(100, (me.hp / Math.max(1, battle.rules.playerHp)) * 100))}
+                    max={100}
+                    className="h-1 min-w-[28px] flex-1"
+                    barClass="from-soul-500 to-arcane-400"
+                  />
+                  <span className="shrink-0 font-display text-[10px] font-bold text-white">{me.hp}</span>
+                </div>
+              </div>
+
+              <div className="hidden items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-rose-300/70 lg:flex">
+                <span className="h-px w-8 bg-gradient-to-r from-transparent to-rose-400/40" />
+                {foe.name}
+                <span className="h-px w-8 bg-gradient-to-l from-transparent to-rose-400/40" />
+              </div>
+
+              <ArenaRow
                 st={foe}
                 battle={battle}
                 position="top"
@@ -429,18 +533,17 @@ export function Battle() {
                 canTarget={canTarget}
                 onCharClick={onCharClick}
                 selectedUid={pending?.kind === 'defender' ? pending.attackerUid : undefined}
-                onGraveClick={() => setGraveSide(foe.side)}
-                hudVariant="full"
               />
 
               {/* independent center void reserved for combat FX */}
-              <div data-void className="relative min-h-[40px] flex-1 overflow-hidden" aria-hidden>
-                <div className="rune absolute left-1/2 top-1/2 h-[220px] w-[220px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.13]" />
-                <div className="absolute left-1/2 top-1/2 h-px w-3/4 -translate-x-1/2 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+              <div data-void className="relative my-1 h-[clamp(64px,12vh,150px)] w-full shrink-0 overflow-hidden" aria-hidden>
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(7,5,14,0.92),rgba(7,5,14,0.55)_60%,transparent)]" />
+                <div className="rune absolute left-1/2 top-1/2 h-[200px] w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.16]" />
+                <div className="absolute left-1/2 top-1/2 h-px w-2/3 -translate-x-1/2 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
                 <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-white/15" />
               </div>
 
-              <ArenaSide
+              <ArenaRow
                 st={me}
                 battle={battle}
                 position="bottom"
@@ -450,41 +553,67 @@ export function Battle() {
                 canTarget={canTarget}
                 onCharClick={onCharClick}
                 selectedUid={pending?.kind === 'defender' ? pending.attackerUid : undefined}
-                onGraveClick={() => setGraveSide(me.side)}
-                hudVariant="player"
-                onReserveClick={
-                  !animating && isMyTurn && !pending && !battle.winner && reserve?.alive
-                    ? () => {
-                        setSwapOpen(true);
-                        setPick(null);
-                        setAttackMode(false);
-                      }
-                    : undefined
-                }
               />
+
+              <div className="flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-soul-300/70">
+                <span className="h-px w-8 bg-gradient-to-r from-transparent to-soul-400/40" />
+                {me.name}
+                <span className="h-px w-8 bg-gradient-to-l from-transparent to-soul-400/40" />
+              </div>
             </div>
 
-            {/* right dock — player avatar + HP badge */}
-            <div data-avatar-dock className="flex items-end justify-center pb-3">
-              {avatarData && avatarChar && (
-                <PlayerAvatar key={avatarChar.uid} st={me} rules={battle.rules} data={avatarData} char={avatarChar} />
+            {/* right zone — player identity + hand */}
+            <aside className="order-2 flex min-h-0 flex-col gap-2 lg:order-3">
+              {meAvatar && (
+                <SideDock
+                  key={`${battle.id}-${me.side}`}
+                  st={me}
+                  battle={battle}
+                  data={meAvatar.data}
+                  char={meAvatar.char}
+                  align="right"
+                />
               )}
-            </div>
+
+              <div className="flex items-center gap-1.5">
+                <ReserveChip
+                  char={reserve}
+                  data={reserve ? dataOf(reserve.charId) : undefined}
+                  onClick={
+                    !animating && isMyTurn && !pending && !battle.winner && reserve?.alive
+                      ? () => {
+                          setSwapOpen(true);
+                          setPick(null);
+                          setAttackMode(false);
+                        }
+                      : undefined
+                  }
+                />
+                <Pile
+                  icon="⚰"
+                  label="Mộ"
+                  count={me.graveyard.length}
+                  tone="border-rose-500/25"
+                  onClick={() => setGraveSide(me.side)}
+                />
+              </div>
+
+              <div className="flex min-h-0 flex-1 flex-col">
+                <HandColumn
+                  hand={hand}
+                  hiddenUids={hiddenUids}
+                  cardOf={cardOf}
+                  dataOf={dataOf}
+                  handReason={handReason}
+                  selectedCardUid={pick?.cardUid}
+                  startCard={startCard}
+                />
+              </div>
+            </aside>
 
             <FxLayer battle={battle} stageRef={stageRef} lowFx={lowFx} />
           </div>
         </main>
-
-        <HandFan
-          hand={hand}
-          hiddenUids={hiddenUids}
-          cardOf={cardOf}
-          dataOf={dataOf}
-          handReason={handReason}
-          pick={pick}
-          startCard={startCard}
-          attackMode={attackMode}
-        />
       </div>
 
       {/* log drawer */}
@@ -624,77 +753,102 @@ export function Battle() {
         open={battle.phase === 'upgrade' && pending?.kind === 'upgrade' && pending.side === bottomSide}
         title={`Điểm nâng cấp · còn ${me.upgradesLeft}`}
         subtitle={`Mỗi nhân vật chỉ nhận một lần: +${battle.rules.upgradeHp} HP, +${battle.rules.upgradeAtk} ATK vĩnh viễn và mở khóa Nhân vật chính. Vị trí hiện tại không thay đổi.`}
-        width="max-w-2xl"
+        width="max-w-3xl"
         closable={false}
         footer={<button className="btn-ghost" onClick={skipUpgrade}>Bỏ qua điểm nâng cấp</button>}
       >
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {upgradeCandidates.map((c) => {
             const d = dataOf(c.charId);
             const locked = c.upgraded;
+            const hovered = upgradeHover === c.uid;
             return (
-              <motion.button
+              <motion.div
                 key={c.uid}
-                whileHover={locked ? {} : { scale: 1.015 }}
-                disabled={locked}
-                onClick={() => upgrade(c.uid)}
+                role="button"
+                tabIndex={locked ? -1 : 0}
+                aria-disabled={locked}
+                whileHover={locked ? {} : { y: -2 }}
+                onMouseEnter={() => setUpgradeHover(c.uid)}
+                onMouseLeave={() => setUpgradeHover((h) => (h === c.uid ? null : h))}
+                onClick={() => {
+                  if (!locked) handleUpgrade(c.uid);
+                }}
+                onKeyDown={(e) => {
+                  if (locked) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleUpgrade(c.uid);
+                  }
+                }}
                 className={cn(
-                  'relative overflow-hidden rounded-xl border p-3 text-left transition',
+                  'rounded-2xl border p-2 transition',
                   locked
                     ? 'cursor-not-allowed border-white/10 bg-white/[0.015] opacity-60'
-                    : 'border-white/10 bg-white/[0.03] hover:border-aurum-400/60',
+                    : 'cursor-pointer border-white/10 bg-white/[0.03] hover:border-aurum-400/60',
+                  hovered && !locked && 'border-aurum-400/60 bg-aurum-500/[0.05]',
                 )}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-display text-sm font-bold text-white">{d.name}</p>
-                  <span className="text-[10px] text-slate-400">{c.role === 'main' ? 'Đang giữ vị trí Chính' : 'Trên sân'}</span>
+                <div className="mx-auto w-full max-w-[154px]">
+                  <BattleCharacterCard char={c} data={d} />
                 </div>
-                <div className="mt-1.5 flex flex-wrap gap-1 text-[9px]">
-                  {c.isMainCharacter && <span className="rounded bg-aurum-500/15 px-1.5 py-0.5 font-semibold text-aurum-300">★ Nhân vật chính</span>}
-                  {c.mainSkillUnlocked ? (
-                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-300">Kỹ năng chính đã mở</span>
-                  ) : (
-                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">Sẽ mở khóa kỹ năng chính</span>
-                  )}
-                  {c.upgraded && <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-300">Đã nhận nâng cấp</span>}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="text-slate-400">
-                    HP <span className="font-semibold text-white">{c.hp}/{c.maxHp}</span>
-                    {!locked && (
-                      <>
-                        <span className="mx-1 text-aurum-400">→</span>
-                        <span className="font-bold text-emerald-300">
-                          {c.hp + battle.rules.upgradeHp}/{c.maxHp + battle.rules.upgradeHp}
-                        </span>
-                      </>
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+                    <span className="text-slate-400">
+                      HP <span className="font-semibold text-white">{c.hp}/{c.maxHp}</span>
+                      {!locked && (
+                        <>
+                          <span className="mx-1 text-aurum-400">→</span>
+                          <span className="font-bold text-emerald-300">
+                            {c.hp + battle.rules.upgradeHp}/{c.maxHp + battle.rules.upgradeHp}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-slate-400">
+                      ATK <span className="font-semibold text-white">{c.atk}</span>
+                      {!locked && (
+                        <>
+                          <span className="mx-1 text-aurum-400">→</span>
+                          <span className="font-bold text-emerald-300">{c.atk + battle.rules.upgradeAtk}</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 text-[9px]">
+                    {c.isMainCharacter && <span className="rounded bg-aurum-500/15 px-1.5 py-0.5 font-semibold text-aurum-300">★ Đã có tư cách Chính</span>}
+                    {c.mainSkillUnlocked ? (
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-300">Kỹ năng chính đã mở</span>
+                    ) : (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">Mở khóa: {d.skillName}</span>
                     )}
-                  </span>
-                  <span className="text-slate-400">
-                    ATK <span className="font-semibold text-white">{c.atk}</span>
-                    {!locked && (
-                      <>
-                        <span className="mx-1 text-aurum-400">→</span>
-                        <span className="font-bold text-emerald-300">{c.atk + battle.rules.upgradeAtk}</span>
-                      </>
-                    )}
-                  </span>
+                    {locked && <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-300">Đã nhận nâng cấp</span>}
+                  </div>
                 </div>
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  Vĩnh viễn: +{c.permHp} HP / +{c.permAtk} ATK
-                  {c.permHp + c.permAtk > 0 && <span className="text-slate-500"> (đã cộng)</span>}
-                  {!locked && c.mainSkillUnlocked && <span className="text-aurum-300"> · Giữ nguyên kỹ năng đã mở</span>}
-                </p>
-                {locked && <p className="mt-1 text-[10px] font-semibold text-rose-300">Nhân vật này đã nhận nâng cấp, không thể chọn lại.</p>}
-              </motion.button>
+              </motion.div>
             );
           })}
           {upgradeCandidates.length === 0 && (
             <p className="text-sm text-slate-400">Không còn nhân vật trên sân để nâng cấp.</p>
           )}
           {upgradeCandidates.length > 0 && eligibleUpgrades.length === 0 && (
-            <p className="text-sm text-slate-400 sm:col-span-2">
+            <p className="text-sm text-slate-400 sm:col-span-2 lg:col-span-3">
               Tất cả nhân vật trên sân đã nhận nâng cấp. Bạn có thể bỏ qua điểm này.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-3 min-h-[62px] rounded-xl border border-white/10 bg-abyss-900/70 p-2.5">
+          {hoveredSkillData ? (
+            <>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-aurum-300">
+                {hoveredSkillData.skillName}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{hoveredSkillData.skillText}</p>
+            </>
+          ) : (
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Rê chuột lên một nhân vật để xem chi tiết kỹ năng chính sẽ được mở khóa khi nâng cấp.
             </p>
           )}
         </div>
@@ -748,7 +902,7 @@ export function Battle() {
         />
       )}
 
-      {introDone && drawQueue.length > 0 && (
+      {introDone && drawQueue.length > 0 && !ceremony && (
         <CardDrawSequence
           key={drawQueue[0]?.uid ?? 'draw'}
           cards={drawQueue}
@@ -760,6 +914,19 @@ export function Battle() {
           onSkip={() => setDrawQueue([])}
         />
       )}
+
+      {ceremony && ceremonyChar && ceremonyData && (
+        <UpgradeCeremony
+          key={`${battle.id}-${ceremony.uid}`}
+          char={ceremonyChar}
+          data={ceremonyData}
+          hpGain={ceremony.hpGain}
+          atkGain={ceremony.atkGain}
+          newSkill={ceremony.newSkill}
+          skipAnim={skipAnim}
+          onDone={() => setCeremony(null)}
+        />
+      )}
     </div>
   );
 }
@@ -769,15 +936,6 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl border border-white/10 bg-white/[0.03] px-2 py-2">
       <p className="text-[9px] uppercase tracking-wider text-slate-500">{label}</p>
       <p className="font-display text-sm font-bold text-white">{value}</p>
-    </div>
-  );
-}
-
-function SlotPlaceholder({ label }: { label: string }) {
-  return (
-    <div className="flex h-full min-h-[104px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-1 text-center">
-      <span className="font-display text-2xl leading-none text-slate-700">◌</span>
-      <p className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-slate-600">{label}</p>
     </div>
   );
 }
@@ -804,17 +962,17 @@ function SummonSlot({ st, events }: { st: SideState; events: BattleEvent[] }) {
       animate={pulse ? { scale: [1, 1.07, 1] } : {}}
       transition={{ duration: 0.45 }}
       className={cn(
-        'flex h-[104px] w-[70px] shrink-0 flex-col items-center justify-center rounded-xl border px-1 py-1 text-center transition sm:w-[88px]',
+        'flex h-[76px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl border px-1 py-1 text-center transition',
         long
           ? 'border-violet-400/50 bg-violet-500/[0.08] shadow-[0_0_28px_-12px_rgba(167,139,250,0.75)]'
           : 'border-dashed border-white/10 bg-white/[0.015]',
       )}
     >
-      <span className={cn('font-display leading-none', long ? 'text-2xl text-violet-200' : 'text-2xl text-slate-700')}>龍</span>
-      <p className={cn('mt-1 text-[8px] font-bold uppercase leading-tight tracking-wider sm:text-[9px]', long ? 'text-violet-100' : 'text-slate-600')}>
+      <span className={cn('font-display leading-none', long ? 'text-xl text-violet-200' : 'text-xl text-slate-700')}>龍</span>
+      <p className={cn('mt-1 text-[7px] font-bold uppercase leading-tight tracking-wider', long ? 'text-violet-100' : 'text-slate-600')}>
         {long ? `Long${long.level >= 2 ? '+' : ''}` : 'Triệu hồi'}
       </p>
-      <p className="mt-0.5 text-[7px] leading-tight text-slate-500">
+      <p className="mt-0.5 text-[6px] leading-tight text-slate-500">
         {long ? (long.echo ? 'Echo ×2' : `+${long.level >= 2 ? 5 : 2} khiên`) : 'Chưa có'}
       </p>
     </motion.div>
@@ -851,17 +1009,344 @@ function Pile({
       }}
       title={onClick ? `Xem ${label.toLowerCase()}` : undefined}
       className={cn(
-        'relative flex h-[46px] w-[46px] shrink-0 select-none flex-col items-center justify-center gap-0.5 rounded-lg border bg-abyss-900/80 px-1 py-1 text-center transition sm:h-[52px] sm:w-[52px]',
+        'relative flex h-[50px] w-[50px] shrink-0 select-none flex-col items-center justify-center gap-0.5 rounded-lg border bg-abyss-900/80 px-1 py-1 text-center transition',
         tone,
         tilt,
         onClick && 'cursor-pointer hover:rotate-0 hover:border-white/30',
       )}
     >
       <span className="absolute inset-x-1.5 top-1 h-1 rounded-full bg-white/[0.06]" />
-      <span className="text-[10px] leading-none text-slate-400 sm:text-xs">{icon}</span>
-      <span className="font-display text-xs font-bold leading-none text-white sm:text-sm">{count}</span>
-      <span className="text-[6px] font-bold uppercase tracking-[0.18em] text-slate-500 sm:text-[7px]">{label}</span>
+      <span className="text-[10px] leading-none text-slate-400">{icon}</span>
+      <span className="font-display text-sm font-bold leading-none text-white">{count}</span>
+      <span className="text-[6px] font-bold uppercase tracking-[0.18em] text-slate-500">{label}</span>
     </div>
+  );
+}
+
+function ArenaRow({
+  st,
+  battle,
+  position,
+  mySide,
+  selecting,
+  dataOf,
+  canTarget,
+  onCharClick,
+  selectedUid,
+}: {
+  st: SideState;
+  battle: BattleState;
+  position: 'top' | 'bottom';
+  mySide: Side;
+  selecting: boolean;
+  dataOf: (charId: string) => CharacterData;
+  canTarget: (c: CharacterInstance) => boolean;
+  onCharClick: (c: CharacterInstance) => void;
+  selectedUid?: string;
+}) {
+  const isTop = position === 'top';
+  const field = [...st.characters]
+    .filter((c) => c.inBattle)
+    .sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
+  const deck = <Pile icon="🂠" label="Deck" count={st.deck.length} tone="border-white/10" />;
+  const summon = <SummonSlot st={st} events={battle.events} />;
+
+  return (
+    <section data-arena={position} className={cn('relative w-full', isTop ? 'pt-0.5' : 'pb-0.5')}>
+      <div className="flex w-full items-center justify-center gap-1.5 sm:gap-3">
+        <div className="hidden w-[58px] shrink-0 flex-col items-center gap-1 sm:flex">
+          {isTop ? deck : summon}
+        </div>
+
+        <div className="mx-auto grid w-full max-w-[540px] grid-cols-3 gap-1.5 sm:gap-2 [@media(min-height:940px)]:max-w-[620px]">
+          {[0, 1, 2].map((i) => {
+            const c = field[i];
+            if (!c) {
+              return (
+                <div
+                  key={`empty-${i}`}
+                  className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.015] text-center"
+                >
+                  <span className="font-display text-2xl leading-none text-slate-700">◌</span>
+                  <p className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-slate-600">Nhân vật</p>
+                </div>
+              );
+            }
+            const targetable = canTarget(c);
+            return (
+              <div key={c.uid} data-char={c.uid} className="min-w-0">
+                <BattleCharacterCard
+                  char={c}
+                  data={dataOf(c.charId)}
+                  events={battle.events}
+                  targetable={targetable}
+                  hostile={c.side !== mySide}
+                  dimmed={selecting}
+                  selected={selectedUid === c.uid}
+                  onClick={() => onCharClick(c)}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden w-[58px] shrink-0 flex-col items-center gap-1 sm:flex">
+          {isTop ? summon : deck}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SideDock({
+  st,
+  battle,
+  data,
+  char,
+  align,
+}: {
+  st: SideState;
+  battle: BattleState;
+  data: CharacterData;
+  char: CharacterInstance;
+  align: 'left' | 'right';
+}) {
+  const p1 = st.side === 'p1';
+  const rules = battle.rules;
+  const prev = useRef(st.hp);
+  const [flash, setFlash] = useState<'hit' | 'heal' | null>(null);
+  const [delta, setDelta] = useState(0);
+  const [bump, setBump] = useState(0);
+
+  useEffect(() => {
+    const diff = st.hp - prev.current;
+    prev.current = st.hp;
+    if (diff === 0) return;
+    setDelta(diff);
+    setFlash(diff < 0 ? 'hit' : 'heal');
+    setBump((b) => b + 1);
+    const t = window.setTimeout(() => setFlash(null), 760);
+    return () => window.clearTimeout(t);
+  }, [st.hp]);
+
+  const hpPct = Math.max(0, Math.min(100, (st.hp / Math.max(1, rules.playerHp)) * 100));
+  const low = hpPct <= 30;
+  const active = battle.turn === st.side && !battle.winner;
+  const right = align === 'right';
+
+  return (
+    <div
+      data-hud
+      className={cn(
+        'panel relative overflow-hidden p-2.5',
+        p1 ? 'border-soul-500/25' : 'border-rose-500/20',
+      )}
+    >
+      <div className={cn('flex items-center gap-2.5', right && 'flex-row-reverse text-right')}>
+        <motion.div
+          key={bump}
+          animate={
+            bump
+              ? flash === 'hit'
+                ? { scale: [1, 0.94, 1.02, 1], x: [0, -3, 2, 0], rotate: [0, -1.5, 1, 0] }
+                : { scale: [1, 1.05, 1] }
+              : {}
+          }
+          transition={{ duration: 0.45 }}
+          className="relative h-[58px] w-[58px] shrink-0 overflow-hidden rounded-xl border-2"
+          style={{
+            borderColor: low ? '#fb7185cc' : `${data.color}aa`,
+            boxShadow: low
+              ? '0 0 26px -4px rgba(251,113,133,0.9), inset 0 0 20px rgba(251,113,133,0.18)'
+              : `0 0 26px -6px ${data.color}aa, inset 0 0 20px ${data.color}22`,
+          }}
+        >
+          <ArtPortrait
+            src={data.art}
+            name={data.name}
+            color={data.color}
+            accent={data.accent}
+            emblem={charEmblem(data.id)}
+            className="h-full w-full"
+            imgStyle={{ objectPosition: '50% 14%' }}
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-abyss-950/80 via-transparent to-transparent" />
+          <span
+            className={cn(
+              'pointer-events-none absolute bottom-0.5 left-0.5 rounded px-1 text-[7px] font-bold tracking-[0.14em]',
+              char.isMainCharacter ? 'bg-fuchsia-500/25 text-fuchsia-100' : 'bg-abyss-950/70 text-slate-400',
+            )}
+            title={char.isMainCharacter ? 'Đã mở khóa tư cách Nhân vật chính' : 'Chưa mở khóa tư cách Nhân vật chính'}
+          >
+            {char.isMainCharacter ? '★ MAIN' : 'MAIN?'}
+          </span>
+          {!char.alive && (
+            <span className="absolute inset-0 flex items-center justify-center bg-abyss-950/80 text-[9px] font-bold uppercase tracking-widest text-rose-300">
+              Gục
+            </span>
+          )}
+          {flash && (
+            <motion.div
+              key={`f-${bump}`}
+              className={cn('pointer-events-none absolute inset-0', flash === 'hit' ? 'bg-rose-500/40' : 'bg-emerald-400/30')}
+              initial={{ opacity: 0.9 }}
+              animate={{ opacity: 0 }}
+              transition={{ duration: 0.65 }}
+            />
+          )}
+        </motion.div>
+
+        <div className="min-w-0 flex-1">
+          <div className={cn('flex items-center gap-1.5', right && 'justify-end')}>
+            <span
+              className={cn(
+                'shrink-0 rounded border px-1 py-0.5 font-display text-[8px] font-bold',
+                p1 ? 'border-soul-400/40 bg-soul-500/10 text-soul-300' : 'border-rose-400/30 bg-rose-500/10 text-rose-300',
+              )}
+            >
+              {st.isAI ? 'AI' : st.side === 'p1' ? 'P1' : 'P2'}
+            </span>
+            <p className="truncate text-sm font-bold text-white">{st.name}</p>
+          </div>
+          <div className={cn('mt-0.5 flex items-baseline gap-1', right && 'justify-end')}>
+            <span className={cn('font-display text-lg font-extrabold leading-none', low ? 'text-rose-300' : 'text-white')}>{st.hp}</span>
+            <span className="text-[10px] font-semibold text-slate-500">/ {rules.playerHp} HP</span>
+            {flash && (
+              <motion.span
+                key={`d-${bump}`}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: [0, 1, 0], y: -12 }}
+                transition={{ duration: 0.9 }}
+                className={cn('ml-1 font-display text-[11px] font-bold', delta < 0 ? 'text-rose-300' : 'text-emerald-300')}
+              >
+                {delta > 0 ? `+${delta}` : delta}
+              </motion.span>
+            )}
+          </div>
+          <Progress
+            value={hpPct}
+            max={100}
+            className="mt-1 h-1.5"
+            barClass={p1 ? 'from-soul-500 to-arcane-400' : 'from-rose-600 to-orange-400'}
+          />
+        </div>
+      </div>
+
+      <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', right && 'justify-end')}>
+        <span className="text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500">SP</span>
+        <div className="flex items-center gap-[2px]">
+          {Array.from({ length: Math.min(st.spMax, 10) }).map((_, i) => (
+            <span
+              key={i}
+              className={cn(
+                'h-1.5 w-1.5 rounded-full border transition',
+                i < st.sp ? 'border-aurum-300/70 bg-aurum-400 shadow-[0_0_5px_rgba(233,196,106,0.6)]' : 'border-white/15 bg-white/5',
+              )}
+            />
+          ))}
+        </div>
+        <span className="rounded border border-aurum-400/30 bg-aurum-500/10 px-1 py-0.5 font-display text-[10px] font-bold text-aurum-300">
+          {st.sp}/{st.spMax}
+        </span>
+        <span
+          className={cn(
+            'ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider',
+            active ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-500',
+          )}
+        >
+          <span className={cn('h-1 w-1 rounded-full', active ? 'animate-pulse bg-emerald-400' : 'bg-slate-600')} />
+          {active ? 'Lượt này' : 'Chờ'}
+        </span>
+      </div>
+      <div className={cn('mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-slate-500', right && 'justify-end')}>
+        <span className="rounded bg-white/5 px-1.5 py-0.5 font-semibold">{st.turnCount} lượt</span>
+        <span className="rounded bg-aurum-500/10 px-1.5 py-0.5 font-semibold text-aurum-300">+{st.spGranted} SP</span>
+        {st.attackUsed && <span className="rounded bg-white/5 px-1.5 py-0.5">đã đánh</span>}
+        {st.side === battle.p1.side && st.upgradesLeft > 0 && (
+          <span className="rounded bg-fuchsia-500/10 px-1.5 py-0.5 font-semibold text-fuchsia-300">nâng cấp ×{st.upgradesLeft}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OpponentHand({ st }: { st: SideState }) {
+  const count = st.hand.length;
+  const prev = useRef(count);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [flying, setFlying] = useState<{ id: number; from: { x: number; y: number }; to: { x: number; y: number }; rot: number }[]>([]);
+
+  useEffect(() => {
+    const diff = count - prev.current;
+    prev.current = count;
+    if (diff <= 0) return;
+    const raf = requestAnimationFrame(() => {
+      const deck = document.querySelector('[data-arena="top"] [data-pile="deck"]');
+      const hand = wrapRef.current?.getBoundingClientRect();
+      const dr = deck?.getBoundingClientRect();
+      if (!dr || dr.width === 0 || !hand) return;
+      const from = { x: dr.left + dr.width / 2, y: dr.top + dr.height / 2 };
+      const to = { x: hand.left + Math.min(hand.width - 26, 40), y: hand.top + 26 };
+      const items = Array.from({ length: Math.min(diff, 4) }).map((_, i) => ({
+        id: Date.now() + i,
+        from,
+        to,
+        rot: (i % 2 === 0 ? -1 : 1) * (4 + i * 3),
+      }));
+      setFlying((f) => [...f, ...items]);
+      window.setTimeout(() => {
+        setFlying((f) => f.filter((x) => !items.some((it) => it.id === x.id)));
+      }, 1500);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [count, st.side]);
+
+  const shown = Math.min(count, 6);
+
+  return (
+    <>
+      <div ref={wrapRef} data-opponent-hand className="panel relative flex items-center gap-2 p-2">
+        <div className="relative h-[52px] w-[96px] shrink-0">
+          {Array.from({ length: shown }).map((_, i) => (
+            <div
+              key={i}
+              className="absolute top-0 flex h-[50px] w-[34px] items-center justify-center overflow-hidden rounded-md border border-aurum-400/40 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_6px_14px_-6px_rgba(0,0,0,0.9)]"
+              style={{ left: i * 11, transform: `rotate(${(i - (shown - 1) / 2) * 3}deg)` }}
+            >
+              <span className="absolute inset-1 rounded border border-aurum-400/15" />
+              <span className="font-display text-[9px] font-bold tracking-[0.12em] text-aurum-300/80">SB</span>
+            </div>
+          ))}
+          {count === 0 && (
+            <div className="flex h-[50px] w-[34px] items-center justify-center rounded-md border border-dashed border-white/10 text-[8px] text-slate-600">
+              0
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Bài úp</p>
+          <p className="font-display text-lg font-extrabold leading-tight text-white">
+            {count} <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">lá</span>
+          </p>
+          <p className="truncate text-[9px] text-slate-500">Chỉ lưng bài — không lộ nội dung</p>
+        </div>
+      </div>
+
+      <div className="pointer-events-none fixed inset-0 z-[85]">
+        {flying.map((f) => (
+          <motion.div
+            key={f.id}
+            className="absolute flex h-[50px] w-[34px] items-center justify-center overflow-hidden rounded-md border border-aurum-400/50 bg-[linear-gradient(145deg,#1c1430,#0b0a14_55%,#241538)] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.9)]"
+            initial={{ x: f.from.x - 17, y: f.from.y - 25, opacity: 0, scale: 0.6, rotate: 0 }}
+            animate={{ x: f.to.x - 17, y: f.to.y - 25, opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.92], rotate: f.rot }}
+            transition={{ duration: 1.1, times: [0, 0.15, 0.82, 1], ease: 'easeInOut' }}
+          >
+            <span className="absolute inset-1 rounded border border-aurum-400/20" />
+            <span className="font-display text-[9px] font-bold tracking-[0.12em] text-aurum-300/80">SB</span>
+          </motion.div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -876,7 +1361,7 @@ function ReserveChip({
 }) {
   if (!char || !data) {
     return (
-      <div data-reserve className="flex h-[44px] w-[160px] items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.015] text-[9px] font-bold uppercase tracking-widest text-slate-600 sm:w-[190px]">
+      <div data-reserve className="flex h-[50px] flex-1 items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.015] text-[9px] font-bold uppercase tracking-widest text-slate-600">
         Không có dự bị
       </div>
     );
@@ -889,7 +1374,7 @@ function ReserveChip({
       disabled={!onClick}
       title={onClick ? 'Bấm để thay nhân vật dự bị' : undefined}
       className={cn(
-        'flex h-[44px] w-[160px] items-center gap-2 rounded-xl border bg-abyss-900/60 p-1 text-left transition sm:w-[190px]',
+        'flex h-[50px] min-w-0 flex-1 items-center gap-1.5 rounded-xl border bg-abyss-900/60 p-1 text-left transition',
         onClick
           ? 'cursor-pointer border-aurum-400/40 hover:border-aurum-300 hover:bg-aurum-500/[0.08]'
           : 'cursor-default border-white/10',
@@ -910,515 +1395,20 @@ function ReserveChip({
       </div>
       <div className="min-w-0">
         <p className="text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500">Dự bị</p>
-        <p className="flex min-w-0 items-center gap-1 font-display text-xs font-bold text-white">
+        <p className="flex min-w-0 items-center gap-1 font-display text-[11px] font-bold text-white">
           <span className="truncate">{data.name}</span>
           {char.isMainCharacter && (
             <span title="Đã mở khóa Nhân vật chính vĩnh viễn" className="shrink-0 rounded bg-aurum-500/15 px-1 text-[8px] font-bold text-aurum-300">
-              ★ NC
+              ★
             </span>
           )}
         </p>
-        <p className="text-[10px] text-slate-400">
+        <p className="truncate text-[9px] text-slate-400">
           HP {char.hp}/{char.maxHp}
-          {char.permHp + char.permAtk > 0 ? ` · +${char.permHp}/+${char.permAtk}` : ''}
           {!char.alive && char.reviveIn > 0 ? ` · hồi ${char.reviveIn}` : ''}
         </p>
       </div>
     </button>
-  );
-}
-
-function ArenaSide({
-  st,
-  battle,
-  position,
-  mySide,
-  selecting,
-  dataOf,
-  canTarget,
-  onCharClick,
-  selectedUid,
-  onReserveClick,
-  onGraveClick,
-  hudVariant,
-}: {
-  st: SideState;
-  battle: BattleState;
-  position: 'top' | 'bottom';
-  mySide: Side;
-  selecting: boolean;
-  dataOf: (charId: string) => CharacterData;
-  canTarget: (c: CharacterInstance) => boolean;
-  onCharClick: (c: CharacterInstance) => void;
-  selectedUid?: string;
-  onReserveClick?: () => void;
-  onGraveClick?: () => void;
-  hudVariant: 'full' | 'player';
-}) {
-  const isTop = position === 'top';
-  const field = [...st.characters]
-    .filter((c) => c.inBattle)
-    .sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
-  const reserve = st.characters.find((c) => !c.inBattle);
-
-  const deck = <Pile icon="🂠" label="Deck" count={st.deck.length} tone="border-white/10" />;
-  const summon = <SummonSlot st={st} events={battle.events} />;
-
-  const battleRow = (
-    <div className="grid grid-cols-[minmax(46px,0.35fr)_minmax(0,3fr)_minmax(46px,0.35fr)] items-center gap-1 sm:gap-2">
-      <div className="justify-self-start">{isTop ? deck : summon}</div>
-      <div className="mx-auto grid w-full max-w-[760px] grid-cols-3 gap-1.5 sm:gap-2">
-        {[0, 1, 2].map((i) => {
-          const c = field[i];
-          if (!c) return <SlotPlaceholder key={`empty-${i}`} label="Nhân vật" />;
-          const targetable = canTarget(c);
-          return (
-            <div key={c.uid} data-char={c.uid} className="min-w-0">
-              <CharacterUnit
-                char={c}
-                data={dataOf(c.charId)}
-                events={battle.events}
-                compact
-                targetable={targetable}
-                hostile={c.side !== mySide}
-                dimmed={selecting}
-                selected={selectedUid === c.uid}
-                onClick={() => onCharClick(c)}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="justify-self-end">{isTop ? summon : deck}</div>
-    </div>
-  );
-
-  const reserveChip = (
-    <ReserveChip
-      char={reserve}
-      data={reserve ? dataOf(reserve.charId) : undefined}
-      onClick={onReserveClick}
-    />
-  );
-  const grave = (
-    <Pile
-      icon="⚰"
-      label="Mộ"
-      count={st.graveyard.length}
-      tone="border-rose-500/25"
-      tilt={isTop ? '-rotate-2' : 'rotate-2'}
-      onClick={onGraveClick}
-    />
-  );
-  const hud = <SideHud st={st} battle={battle} variant={hudVariant} />;
-
-  return (
-    <section
-      data-arena={position}
-      className={cn(
-        'relative w-full rounded-2xl border bg-abyss-950/40 px-1.5 py-0.5 sm:px-2.5',
-        isTop ? 'border-rose-500/10' : 'border-soul-500/10',
-      )}
-    >
-      <div className="flex flex-col gap-0.5">
-        {isTop ? (
-          <>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-1.5">
-              <div className="flex justify-start">{grave}</div>
-              <div className="min-w-0">{hud}</div>
-              <div className="flex justify-end">{reserveChip}</div>
-            </div>
-            {battleRow}
-          </>
-        ) : (
-          <>
-            {battleRow}
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-1.5">
-              <div className="flex justify-start">{reserveChip}</div>
-              <div className="min-w-0">{hud}</div>
-              <div className="flex justify-end">{grave}</div>
-            </div>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SideHud({ st, battle, variant }: { st: SideState; battle: BattleState; variant: 'full' | 'player' }) {
-  const p1 = st.side === 'p1';
-  const rules = battle.rules;
-  const hpPct = Math.max(0, Math.min(100, (st.hp / Math.max(1, rules.playerHp)) * 100));
-  const active = battle.turn === st.side && !battle.winner;
-
-  if (variant === 'player') {
-    return (
-      <div data-hud className={cn('panel mx-auto flex w-full max-w-[560px] items-center gap-2 px-3 py-1', p1 ? 'border-soul-500/25' : 'border-rose-500/20')}>
-        <div
-          className={cn(
-            'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-display text-[9px] font-bold',
-            p1 ? 'border-soul-400/40 bg-soul-500/10 text-soul-300' : 'border-rose-400/30 bg-rose-500/10 text-rose-300',
-          )}
-        >
-          {st.isAI ? 'AI' : st.side === 'p1' ? 'P1' : 'P2'}
-        </div>
-        <p className="truncate text-xs font-bold text-white">{st.name}</p>
-        <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">{st.turnCount} lượt</span>
-        <span
-          title="SP cơ bản nhận đầu lượt này"
-          className="shrink-0 rounded border border-aurum-400/30 bg-aurum-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-aurum-300"
-        >
-          +{st.spGranted} SP
-        </span>
-        {st.attackUsed && <span className="shrink-0 rounded bg-white/5 px-1 py-0.5 text-[9px] text-slate-500">đã đánh</span>}
-        <span className={cn('ml-auto flex shrink-0 items-center gap-1 text-[9px] font-semibold uppercase tracking-wider', active ? 'text-emerald-300' : 'text-slate-500')}>
-          <span className={cn('h-1.5 w-1.5 rounded-full', active ? 'animate-pulse bg-emerald-400' : 'bg-slate-600')} />
-          {active ? 'Đang hành động' : 'Chờ lượt'}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div data-hud className={cn('panel mx-auto flex min-w-0 w-full max-w-[560px] flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1', p1 ? 'border-soul-500/25' : 'border-rose-500/20')}>
-      <div className="flex min-w-[120px] flex-1 items-center gap-2">
-        <div
-          className={cn(
-            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-display text-[9px] font-bold',
-            p1 ? 'border-soul-400/40 bg-soul-500/10 text-soul-300' : 'border-rose-400/30 bg-rose-500/10 text-rose-300',
-          )}
-        >
-          {st.isAI ? 'AI' : st.side === 'p1' ? 'P1' : 'P2'}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-xs font-bold text-white">{st.name}</p>
-            <p className="shrink-0 text-[10px] font-semibold text-slate-400">
-              <span className={p1 ? 'text-soul-300' : 'text-rose-300'}>{st.hp}</span>/{rules.playerHp} HP
-            </p>
-          </div>
-          <Progress
-            value={hpPct}
-            max={100}
-            className="mt-1 h-1"
-            barClass={p1 ? 'from-soul-500 to-arcane-400' : 'from-rose-600 to-orange-400'}
-          />
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500">SP</span>
-        <div className="flex items-center gap-0.5">
-          {st.spMax <= 10
-            ? Array.from({ length: st.spMax }).map((_, i) => (
-                <span
-                  key={i}
-                  className={cn(
-                    'h-2 w-2 rounded-full border transition',
-                    i < st.sp ? 'border-aurum-300/70 bg-aurum-400 shadow-[0_0_6px_rgba(233,196,106,0.6)]' : 'border-white/15 bg-white/5',
-                  )}
-                />
-              ))
-            : null}
-        </div>
-        <span className="rounded-md border border-aurum-400/30 bg-aurum-500/10 px-1.5 py-0.5 font-display text-[11px] font-bold text-aurum-300">
-          {st.sp}/{st.spMax}
-        </span>
-        <span
-          title="SP cơ bản nhận đầu lượt này"
-          className="rounded bg-emerald-500/10 px-1 py-0.5 text-[9px] font-semibold text-emerald-300"
-        >
-          +{st.spGranted}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-        <span className={cn('rounded px-1 py-0.5 font-semibold', p1 ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300')}>
-          {st.turnCount} lượt
-        </span>
-        {st.attackUsed && <span className="rounded bg-white/5 px-1 py-0.5 text-slate-500">đã đánh</span>}
-      </div>
-    </div>
-  );
-}
-
-const SP_RAIL_CAP = 10;
-
-function SpRail({ st }: { st: SideState }) {
-  const prev = useRef(st.sp);
-  const [delta, setDelta] = useState<number | null>(null);
-  const [bump, setBump] = useState(0);
-
-  useEffect(() => {
-    const diff = st.sp - prev.current;
-    prev.current = st.sp;
-    if (diff === 0) return;
-    setDelta(diff);
-    setBump((b) => b + 1);
-    const t = window.setTimeout(() => setDelta(null), 900);
-    return () => window.clearTimeout(t);
-  }, [st.sp]);
-
-  const cap = Math.min(st.spMax, SP_RAIL_CAP);
-
-  return (
-    <div
-      data-sp
-      className="relative flex w-full flex-col items-center gap-1 rounded-xl border border-aurum-400/25 bg-abyss-900/55 px-0.5 py-2 shadow-[0_0_24px_-16px_rgba(233,196,106,0.8)] backdrop-blur"
-    >
-      <span className="text-[8px] font-bold uppercase tracking-[0.18em] text-slate-500">SP</span>
-      <span className="font-display text-base font-extrabold leading-none text-aurum-200 sm:text-lg">
-        {st.sp}
-      </span>
-      <span className="text-[8px] font-semibold leading-none text-slate-500">/{st.spMax}</span>
-      <div className="mt-0.5 flex flex-col items-center gap-[3px]">
-        {Array.from({ length: cap }).map((_, i) => {
-          const filled = i < st.sp;
-          return (
-            <motion.span
-              key={i}
-              animate={bump && filled ? { scale: [1, 1.35, 1] } : {}}
-              transition={{ duration: 0.28, delay: i * 0.015 }}
-              className={cn(
-                'block h-[6px] w-[16px] rounded-full border transition-colors sm:w-[20px]',
-                filled
-                  ? 'border-aurum-300/70 bg-aurum-400 shadow-[0_0_8px_rgba(233,196,106,0.7)]'
-                  : 'border-white/10 bg-white/5',
-              )}
-            />
-          );
-        })}
-      </div>
-      <div className="mt-0.5 h-3">
-        {delta !== null && (
-          <motion.span
-            key={bump}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: [0, 1, 0], y: -10 }}
-            transition={{ duration: 0.85 }}
-            className={cn('block font-display text-[10px] font-bold', delta > 0 ? 'text-emerald-300' : 'text-rose-300')}
-          >
-            {delta > 0 ? `+${delta}` : delta}
-          </motion.span>
-        )}
-      </div>
-      <span
-        title="SP cơ bản nhận đầu lượt này"
-        className="rounded bg-aurum-500/10 px-1 text-[8px] font-semibold text-aurum-300"
-      >
-        cấp {st.spGranted}
-      </span>
-      {st.spBonusNext > 0 && (
-        <span className="rounded bg-emerald-500/15 px-1 text-[8px] font-semibold text-emerald-300">+{st.spBonusNext}</span>
-      )}
-    </div>
-  );
-}
-
-function PlayerAvatar({
-  st,
-  rules,
-  data,
-  char,
-}: {
-  st: SideState;
-  rules: BattleState['rules'];
-  data: CharacterData;
-  char: CharacterInstance;
-}) {
-  const prev = useRef(st.hp);
-  const [flash, setFlash] = useState<'hit' | 'heal' | null>(null);
-  const [bump, setBump] = useState(0);
-
-  useEffect(() => {
-    const diff = st.hp - prev.current;
-    prev.current = st.hp;
-    if (diff === 0) return;
-    setFlash(diff < 0 ? 'hit' : 'heal');
-    setBump((b) => b + 1);
-    const t = window.setTimeout(() => setFlash(null), 720);
-    return () => window.clearTimeout(t);
-  }, [st.hp]);
-
-  const pct = st.hp / Math.max(1, rules.playerHp);
-  const low = pct <= 0.3;
-
-  return (
-    <div data-avatar className="relative">
-      <motion.div
-        animate={bump ? (flash === 'hit' ? { scale: [1, 0.97, 1.02, 1], x: [0, -3, 2, 0], rotate: [0, -1.5, 1, 0] } : { scale: [1, 1.04, 1] }) : {}}
-        transition={{ duration: 0.45 }}
-        className="relative h-[84px] w-[84px] overflow-hidden rounded-2xl border-2 sm:h-[100px] sm:w-[100px]"
-        style={{
-          borderColor: low ? '#fb7185cc' : `${data.color}aa`,
-          boxShadow: low
-            ? '0 0 30px -4px rgba(251,113,133,0.9), inset 0 0 22px rgba(251,113,133,0.18)'
-            : `0 0 30px -6px ${data.color}aa, inset 0 0 22px ${data.color}22`,
-        }}
-      >
-        <ArtPortrait
-          src={data.art}
-          name={data.name}
-          color={data.color}
-          accent={data.accent}
-          emblem={charEmblem(data.id)}
-          className="h-full w-full"
-          imgStyle={{ objectPosition: '50% 14%' }}
-        />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-abyss-950/85 via-transparent to-transparent" />
-        <span
-          title="Nhân vật đang giữ vị trí Chính"
-          className="pointer-events-none absolute left-1 top-1 rounded border border-aurum-400/40 bg-abyss-950/80 px-1 text-[7px] font-bold tracking-[0.16em] text-aurum-200"
-        >
-          MAIN
-        </span>
-        <p className="pointer-events-none absolute inset-x-0 bottom-1 truncate px-1 text-center font-display text-[9px] font-bold tracking-wider text-white drop-shadow">
-          {st.name}
-        </p>
-        {!char.alive && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-abyss-950/80">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300">Gục</span>
-            {char.reviveIn > 0 && <span className="mt-0.5 text-[8px] font-semibold text-slate-400">Hồi sau {char.reviveIn}</span>}
-          </div>
-        )}
-        {flash && (
-          <motion.div
-            key={bump}
-            className={cn('pointer-events-none absolute inset-0', flash === 'hit' ? 'bg-rose-500/35' : 'bg-emerald-400/25')}
-            initial={{ opacity: 0.9 }}
-            animate={{ opacity: 0 }}
-            transition={{ duration: 0.6 }}
-          />
-        )}
-      </motion.div>
-
-      {/* circular HP badge — single source of truth: st.hp */}
-      <motion.div
-        data-avatar-hp
-        key={bump}
-        initial={false}
-        animate={bump ? { scale: [1, 1.16, 1] } : {}}
-        transition={{ duration: 0.4 }}
-        className={cn(
-          'absolute -right-3 -top-3 z-10 flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 font-display shadow-[0_6px_20px_rgba(0,0,0,0.6)]',
-          low
-            ? 'border-rose-400 bg-rose-950/95 text-rose-200 shadow-[0_0_22px_rgba(251,113,133,0.65)]'
-            : 'border-aurum-400 bg-abyss-950/95 text-white',
-        )}
-        title={`HP người chơi ${st.hp}/${rules.playerHp}`}
-      >
-        <span className="text-lg font-extrabold leading-none">{st.hp}</span>
-        <span className="mt-0.5 text-[7px] font-bold tracking-[0.2em] text-slate-400">HP</span>
-        {flash === 'heal' && (
-          <span className="pointer-events-none absolute inset-0 animate-ping rounded-full ring-2 ring-emerald-400/70" />
-        )}
-      </motion.div>
-    </div>
-  );
-}
-
-function HandFan({
-  hand,
-  hiddenUids,
-  cardOf,
-  dataOf,
-  handReason,
-  pick,
-  startCard,
-  attackMode,
-}: {
-  hand: CardInstance[];
-  hiddenUids: Set<string>;
-  cardOf: (cardId: string) => CardData;
-  dataOf: (charId: string) => CharacterData;
-  handReason: (uid: string) => string | undefined;
-  pick: PickState | null;
-  startCard: (inst: CardInstance) => void;
-  attackMode: boolean;
-}) {
-  const shell = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(1000);
-  const [hovered, setHovered] = useState<string | null>(null);
-
-  useEffect(() => {
-    const el = shell.current;
-    if (!el) return;
-    const update = () => setWidth(el.getBoundingClientRect().width || 1000);
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const visible = hand.filter((c) => !hiddenUids.has(c.uid));
-  const cardW = 124;
-  const n = visible.length;
-  const avail = Math.max(cardW, width - 48);
-  const spread = n > 1 ? Math.max(8, Math.min(72, (avail - cardW) / (n - 1))) : 0;
-  const total = cardW + spread * Math.max(0, n - 1);
-  const mid = (n - 1) / 2;
-  const step = n > 1 ? Math.min(8, 30 / (n - 1)) : 0;
-
-  return (
-    <div data-hand className="mt-0.5 w-full">
-      <div className="mb-0.5 flex items-center justify-between px-1">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
-          Bài trên tay <span className="text-white">{n}</span>
-        </p>
-        <p className="hidden text-[10px] text-slate-500 sm:block">Rê chuột để nâng thẻ · bấm hoặc kéo để dùng</p>
-      </div>
-      <div ref={shell} className="relative w-full">
-        {n === 0 ? (
-          <p className="py-10 text-center text-xs text-slate-500">Không còn bài trên tay.</p>
-        ) : (
-          <div
-            className={cn('relative mx-auto h-[172px]', attackMode && 'rounded-2xl ring-1 ring-aurum-400/20')}
-            style={{ width: Math.min(total, width) }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const uid = e.dataTransfer.getData('text/plain');
-              const inst = visible.find((c) => c.uid === uid);
-              if (inst) startCard(inst);
-            }}
-          >
-            {visible.map((inst, i) => {
-              const card = cardOf(inst.cardId);
-              const owner = dataOf(inst.charId);
-              const reason = handReason(inst.uid);
-              const rot = (i - mid) * step;
-              const drop = -Math.min(8, Math.pow(Math.abs(i - mid), 2) * 0.7);
-              const hot = hovered === inst.uid;
-              return (
-                <div
-                  key={inst.uid}
-                  className="absolute bottom-4 transition-transform duration-200 ease-out"
-                  style={{
-                    left: i * spread,
-                    zIndex: hot ? 300 : i + 1,
-                    transform: hot ? 'translateY(-30px) scale(1.08)' : `rotate(${rot}deg) translateY(${drop}px)`,
-                    transformOrigin: '50% 115%',
-                  }}
-                  onMouseEnter={() => setHovered(inst.uid)}
-                  onMouseLeave={() => setHovered((h) => (h === inst.uid ? null : h))}
-                >
-                  <CardView
-                    card={card}
-                    char={owner}
-                    size="sm"
-                    disabled={!!reason || !!pick}
-                    reason={reason}
-                    selected={pick?.cardUid === inst.uid}
-                    onClick={() => startCard(inst)}
-                    onDragStart={(e) => e.dataTransfer.setData('text/plain', inst.uid)}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
   );
 }
 

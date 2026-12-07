@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { motion } from 'framer-motion';
 import type { BattleState, CardData, CharacterData, CharacterInstance } from '../engine/types';
+import { charEmblem } from '../lib/ui';
+import { ArtPortrait } from './ArtPortrait';
 import { CardView } from './CardView';
 
 interface Pt {
@@ -8,7 +10,14 @@ interface Pt {
   y: number;
 }
 
-type FxKind = 'travel' | 'impact' | 'slash' | 'card' | 'banner' | 'soul' | 'revive' | 'buff';
+type FxKind = 'travel' | 'assault' | 'impact' | 'wave' | 'slash' | 'card' | 'banner' | 'soul' | 'revive' | 'buff';
+
+interface FxSource {
+  art?: string;
+  name: string;
+  color: string;
+  emblem: string;
+}
 
 interface FxItem {
   key: string;
@@ -21,13 +30,14 @@ interface FxItem {
   angle?: number;
   card?: CardData;
   owner?: CharacterData;
+  source?: FxSource;
   glyph?: string;
   label?: string;
   sub?: string;
 }
 
-const EVENT_GAP = 90;
-const CARD_GAP = 240;
+const EVENT_GAP = 150;
+const CARD_GAP = 1050;
 const MAX_FX = 36;
 
 function distance(a: Pt, b: Pt) {
@@ -103,6 +113,11 @@ export function FxLayer({
       return c ? battle.data.characters.find((d) => d.id === c.charId) : undefined;
     };
     const colorOf = (uid?: string) => dataOf(uid)?.color ?? '#c7b3ff';
+    const sourceOf = (uid?: string): FxSource | undefined => {
+      const d = dataOf(uid);
+      if (!d) return undefined;
+      return { art: d.art, name: d.name, color: d.color, emblem: charEmblem(d.id) };
+    };
 
     const next: FxItem[] = [];
     let t = 0;
@@ -119,7 +134,7 @@ export function FxLayer({
       if (e.type === 'card') {
         const card = e.cardId ? battle.data.cards.find((c) => c.id === e.cardId) : undefined;
         const owner = e.charUid ? dataOf(e.charUid) : undefined;
-        if (card) push({ kind: 'card', card, owner, color: owner?.color ?? '#c7b3ff', delay: t, duration: 720, from: center(), to: center() });
+        if (card) push({ kind: 'card', card, owner, color: owner?.color ?? '#c7b3ff', delay: t, duration: 1050, from: center(), to: center() });
         t += CARD_GAP;
         continue;
       }
@@ -127,19 +142,21 @@ export function FxLayer({
       if (e.type === 'damage' && to) {
         const color = colorOf(e.sourceUid);
         if (slashActive && from) {
-          push({ kind: 'slash', from, to, color: '#ffd08a', delay: t, duration: 420, angle: angleOf(from, to) });
+          push({ kind: 'slash', from, to, color: '#ffd08a', delay: t, duration: 520, angle: angleOf(from, to) });
+          push({ kind: 'wave', to, color: '#ffd08a', delay: t + 120, duration: 700 });
         } else if (from && !lowFx && distance(from, to) > 16) {
-          push({ kind: 'travel', from, to, color, delay: t, duration: 380 });
+          push({ kind: 'assault', from, to, color, source: sourceOf(e.sourceUid), delay: t, duration: 620 });
+          push({ kind: 'wave', to, color: '#ff7a8a', delay: t + 560, duration: 760 });
         }
-        push({ kind: 'impact', to, color: '#ff7a8a', delay: t + (from && !lowFx ? 300 : 0), duration: 460 });
+        push({ kind: 'impact', to, color: '#ff7a8a', delay: t + (from && !lowFx ? 560 : 0), duration: 520 });
         slashActive = false;
         t += EVENT_GAP;
         continue;
       }
 
       if (e.type === 'heal' && to) {
-        if (from && !lowFx) push({ kind: 'travel', from, to, color: '#7ef0b0', delay: t, duration: 360 });
-        push({ kind: 'impact', to, color: '#7ef0b0', delay: t + (from && !lowFx ? 280 : 0), duration: 520 });
+        if (from && !lowFx) push({ kind: 'travel', from, to, color: '#7ef0b0', delay: t, duration: 520 });
+        push({ kind: 'impact', to, color: '#7ef0b0', delay: t + (from && !lowFx ? 440 : 0), duration: 600 });
         t += EVENT_GAP;
         continue;
       }
@@ -248,6 +265,49 @@ function FxNode({ item }: { item: FxItem }) {
     );
   }
 
+  if (kind === 'assault' && item.from && item.to && item.source) {
+    const dx = item.to.x - item.from.x;
+    const dy = item.to.y - item.from.y;
+    return (
+      <motion.div
+        className="absolute -translate-x-1/2 -translate-y-1/2"
+        style={{ left: item.from.x, top: item.from.y }}
+        initial={{ x: 0, y: 0, opacity: 0, scale: 0.6, rotate: -8 }}
+        animate={{
+          x: [0, 0, dx],
+          y: [0, -28, dy],
+          opacity: [0, 1, 1, 0],
+          scale: [0.6, 1, 1.06, 1],
+          rotate: [-8, -3, 4, 4],
+        }}
+        transition={{
+          duration: duration / 1000,
+          delay: delay / 1000,
+          times: [0, 0.25, 0.92, 1],
+          ease: [0.3, 0, 0.55, 1],
+        }}
+      >
+        <div
+          className="relative h-[74px] w-[56px] overflow-hidden rounded-lg border-2 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.9)]"
+          style={{ borderColor: item.color, boxShadow: `0 0 26px -4px ${item.color}` }}
+        >
+          <ArtPortrait
+            src={item.source.art}
+            name={item.source.name}
+            color={item.source.color}
+            emblem={item.source.emblem}
+            className="h-full w-full"
+            imgStyle={{ objectPosition: '50% 14%' }}
+          />
+          <span className="absolute inset-x-0 bottom-0 truncate bg-abyss-950/80 px-1 py-0.5 text-center text-[8px] font-bold text-white">
+            {item.source.name}
+          </span>
+        </div>
+        <span className="absolute inset-0 -z-10 rounded-lg blur-xl" style={{ background: `${item.color}66` }} />
+      </motion.div>
+    );
+  }
+
   if (kind === 'travel' && item.from && item.to) {
     return (
       <motion.div
@@ -269,7 +329,7 @@ function FxNode({ item }: { item: FxItem }) {
         className="absolute -translate-x-1/2 -translate-y-1/2"
         style={{ left: item.to.x, top: item.to.y }}
         initial={{ scale: 0.35, opacity: 0.95 }}
-        animate={{ scale: [0.35, 1.7, 2.1], opacity: [0.95, 0.55, 0] }}
+        animate={{ scale: [0.35, 1.55, 1.95], opacity: [0.95, 0.6, 0] }}
         transition={{ duration: duration / 1000, delay: delay / 1000, ease: 'easeOut' }}
       >
         <div
@@ -278,12 +338,44 @@ function FxNode({ item }: { item: FxItem }) {
         >
           <span className="h-5 w-5 rounded-full blur-[1px]" style={{ background: `${color}88` }} />
         </div>
+        {Array.from({ length: 6 }).map((_, i) => (
+          <motion.span
+            key={i}
+            className="absolute left-1/2 top-1/2 block h-1 w-1 rounded-full"
+            style={{ background: color, boxShadow: `0 0 8px ${color}` }}
+            initial={{ x: 0, y: 0, opacity: 0 }}
+            animate={{
+              x: Math.cos((i / 6) * Math.PI * 2) * 34,
+              y: Math.sin((i / 6) * Math.PI * 2) * 34,
+              opacity: [0, 1, 0],
+              scale: [0.8, 1, 0.5],
+            }}
+            transition={{ duration: (duration * 1.1) / 1000, delay: (delay + 40) / 1000, ease: 'easeOut' }}
+          />
+        ))}
         {item.glyph && (
           <span className="absolute inset-0 flex items-center justify-center text-lg font-bold" style={{ color, textShadow: `0 0 12px ${color}` }}>
             {item.glyph}
           </span>
         )}
       </motion.div>
+    );
+  }
+
+  if (kind === 'wave' && item.to) {
+    return (
+      <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: item.to.x, top: item.to.y }}>
+        {[0, 90].map((d, i) => (
+          <motion.div
+            key={i}
+            className="absolute left-1/2 top-1/2 rounded-full border"
+            style={{ borderColor: color, width: 96, height: 96, marginLeft: -48, marginTop: -48 }}
+            initial={{ scale: 0.25, opacity: 0 }}
+            animate={{ scale: [0.25, 1.5, 1.9], opacity: [0, 0.55, 0] }}
+            transition={{ duration: (duration + d) / 1000, delay: (delay + d) / 1000, ease: 'easeOut' }}
+          />
+        ))}
+      </div>
     );
   }
 
