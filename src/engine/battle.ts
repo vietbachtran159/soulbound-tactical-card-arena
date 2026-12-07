@@ -240,7 +240,7 @@ export function gainSp(state: BattleState, st: SideState, amount: number) {
 }
 
 export function drawCards(state: BattleState, st: SideState, n: number, silent = false) {
-  let drawn = 0;
+  const cards: CardInstance[] = [];
   for (let i = 0; i < n; i++) {
     if (st.deck.length === 0) {
       if (!silent) log(state, `${st.name} không còn bài để rút.`, 'info', st.side);
@@ -248,11 +248,11 @@ export function drawCards(state: BattleState, st: SideState, n: number, silent =
     }
     const card = st.deck.pop()!;
     st.hand.push(card);
-    drawn++;
+    cards.push(card);
   }
-  if (drawn > 0) {
-    ev(state, { type: 'draw', side: st.side, amount: drawn });
-    if (!silent) log(state, `${st.name} rút ${drawn} lá bài.`, 'info', st.side);
+  if (cards.length > 0) {
+    ev(state, { type: 'draw', side: st.side, amount: cards.length, cards });
+    if (!silent) log(state, `${st.name} rút ${cards.length} lá bài.`, 'info', st.side);
   }
 }
 

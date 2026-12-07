@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useBattleStore } from '../store/battleStore';
@@ -6,6 +6,8 @@ import { CardView } from '../components/CardView';
 import { CharacterUnit } from '../components/CharacterUnit';
 import { ArtPortrait } from '../components/ArtPortrait';
 import { FxLayer } from '../components/FxLayer';
+import { BattleIntro } from '../components/BattleIntro';
+import { CardDrawSequence } from '../components/CardDrawSequence';
 import { BattleToast, Modal, Progress } from '../components/ui';
 import { canPlayCard, canSeraphineRevive, otherSide, validTargetUids } from '../engine/battle';
 import type { BattleEvent, BattleState, CardData, CardInstance, CharacterData, CharacterInstance, LogEntry, Role, Side, SideState } from '../engine/types';
@@ -48,7 +50,76 @@ export function Battle() {
       return false;
     }
   });
+  const [skipAnim, setSkipAnim] = useState(() => {
+    try {
+      return localStorage.getItem('sb-skipanim') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [introDoneFor, setIntroDoneFor] = useState<string | null>(null);
+  const [drawQueue, setDrawQueue] = useState<CardInstance[]>([]);
+  const seenEvents = useRef(-1);
   const stageRef = useRef<HTMLDivElement>(null);
+
+  const battleId = battle?.id;
+  const focusSide: Side = battle ? (battle.p2.isAI ? 'p1' : battle.turn) : 'p1';
+  const introDone = !!battle && (skipAnim || introDoneFor === battle.id);
+  const initialCards = useMemo(() => (battle ? battle.p1.hand.slice() : []), [battleId]);
+  const hiddenUids = useMemo(() => {
+    const hidden = new Set<string>();
+    if (!battle) return hidden;
+    if (!introDone) battle.p1.hand.forEach((c) => hidden.add(c.uid));
+    drawQueue.forEach((c) => hidden.add(c.uid));
+    return hidden;
+  }, [battle, introDone, drawQueue]);
+
+  useEffect(() => {
+    seenEvents.current = battle?.eventSeq ?? 0;
+    setDrawQueue([]);
+  }, [battleId]);
+
+  useEffect(() => {
+    if (!battle) return;
+    const latest = battle.eventSeq;
+    if (seenEvents.current < 0) {
+      seenEvents.current = latest;
+      return;
+    }
+    const fresh = battle.events.filter((e) => e.id > seenEvents.current);
+    if (!fresh.length) return;
+    seenEvents.current = latest;
+    if (!introDone || skipAnim) return;
+    const cards = fresh
+      .filter((e) => e.type === 'draw' && e.side === focusSide && e.cards?.length)
+      .flatMap((e) => e.cards ?? []);
+    if (!cards.length) return;
+    setDrawQueue((prev) => {
+      const seen = new Set(prev.map((c) => c.uid));
+      const add = cards.filter((c) => !seen.has(c.uid));
+      return add.length ? [...prev, ...add] : prev;
+    });
+  }, [battle?.events, battle?.eventSeq, battle?.id, focusSide, introDone, skipAnim]);
+
+  useEffect(() => {
+    if (!battle?.winner) return;
+    setIntroDoneFor(battle.id);
+    setDrawQueue([]);
+  }, [battle?.winner, battle?.id]);
+
+  const toggleAnim = () => {
+    const next = !skipAnim;
+    setSkipAnim(next);
+    try {
+      localStorage.setItem('sb-skipanim', next ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    if (next && battle) {
+      setIntroDoneFor(battle.id);
+      setDrawQueue([]);
+    }
+  };
 
   const toggleFx = () => {
     setLowFx((v) => {
@@ -66,7 +137,6 @@ export function Battle() {
     if (!battle) navigate('/modes', { replace: true });
   }, [battle, navigate]);
 
-  const battleId = battle?.id;
   const activeTurn = battle?.turn;
   useEffect(() => {
     setPick(null);
@@ -90,6 +160,7 @@ export function Battle() {
   const dataOf = (charId: string) => battle.data.characters.find((c) => c.id === charId)!;
   const cardOf = (cardId: string) => battle.data.cards.find((c) => c.id === cardId)!;
   const hand = me.hand;
+  const animating = !introDone || drawQueue.length > 0;
 
   const avatarChar = me.characters.find((c) => c.role === 'main') ?? me.characters[0];
   const avatarData = avatarChar ? dataOf(avatarChar.charId) : undefined;
@@ -98,6 +169,7 @@ export function Battle() {
   const reviveCheck = canSeraphineRevive(battle, bottomSide);
 
   const handReason = (uid: string): string | undefined => {
+    if (animating) return 'Đang hoạt ảnh rút bài';
     if (battle.winner) return 'Trận đã kết thúc';
     if (!isMyTurn) return 'Chưa đến lượt của bạn';
     if (pending) return 'Đang chờ hành động khác';
@@ -106,7 +178,7 @@ export function Battle() {
   };
 
   const startCard = (inst: CardInstance) => {
-    if (!isMyTurn || pending || battle.winner) return;
+    if (animating || !isMyTurn || pending || battle.winner) return;
     if (pick) return;
     const card = cardOf(inst.cardId);
     const check = canPlayCard(battle, bottomSide, inst.uid);
@@ -132,6 +204,7 @@ export function Battle() {
   };
 
   const onCharClick = (c: CharacterInstance) => {
+    if (animating) return;
     if (defenderSide && c.side === defenderSide && defenderValid.includes(c.uid)) {
       chooseDefender(c.uid);
       return;
@@ -192,6 +265,7 @@ export function Battle() {
 
   const statusLine = (() => {
     if (battle.winner) return 'Trận đấu đã kết thúc';
+    if (animating) return 'Đang lật bài…';
     if (pending?.kind === 'defender' && defenderSide) return `${battle[defenderSide].name}: chọn nhân vật phòng thủ!`;
     if (battle.phase === 'upgrade') return `${me.name} nhận điểm nâng cấp — chọn nhân vật!`;
     if (pick) return `Chọn mục tiêu cho ${pick.name}${pick.kind === 'twoAllies' ? ` (${pick.chosen.length}/2)` : ''}`;
@@ -242,6 +316,18 @@ export function Battle() {
             ✦ FX · {lowFx ? 'Thấp' : 'Cao'}
           </button>
           <button
+            className={cn(
+              'rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition',
+              skipAnim
+                ? 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
+                : 'border-aurum-400/30 bg-aurum-500/10 text-aurum-200 hover:bg-aurum-500/20',
+            )}
+            onClick={toggleAnim}
+            title="Bật/tắt hoạt ảnh mở đầu trận và lật bài khi rút"
+          >
+            ◇ Anim · {skipAnim ? 'Tắt' : 'Bật'}
+          </button>
+          <button
             className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
             onClick={() => setLogOpen(true)}
           >
@@ -269,7 +355,7 @@ export function Battle() {
               <>
                 <button
                   className="btn-ghost !px-2 !py-1 text-[11px]"
-                  disabled={!isMyTurn || !!pending || battle.winner !== null || reviveCheck.ok === false}
+                  disabled={animating || !isMyTurn || !!pending || battle.winner !== null || reviveCheck.ok === false}
                   title={reviveCheck.ok ? 'Hồi sinh đồng minh bằng Ân điển' : reviveCheck.reason}
                   onClick={() => {
                     setReviveMode(true);
@@ -281,7 +367,7 @@ export function Battle() {
                 </button>
                 <button
                   className="btn-ghost !px-2 !py-1 text-[11px]"
-                  disabled={!isMyTurn || !!pending || !!battle.winner}
+                  disabled={animating || !isMyTurn || !!pending || !!battle.winner}
                   onClick={() => {
                     setSwapOpen(true);
                     setPick(null);
@@ -292,7 +378,7 @@ export function Battle() {
                 </button>
                 <button
                   className={cn('btn-primary !px-2.5 !py-1 text-[11px]', attackMode && 'ring-2 ring-aurum-300')}
-                  disabled={!isMyTurn || !!pending || !!battle.winner || me.attackUsed || battle.phase === 'upgrade'}
+                  disabled={animating || !isMyTurn || !!pending || !!battle.winner || me.attackUsed || battle.phase === 'upgrade'}
                   onClick={() => {
                     setAttackMode(true);
                     setPick(null);
@@ -303,7 +389,7 @@ export function Battle() {
                 </button>
                 <button
                   className="btn-gold !px-2.5 !py-1 text-[11px]"
-                  disabled={!isMyTurn || !!pending || !!battle.winner || battle.phase === 'upgrade'}
+                  disabled={animating || !isMyTurn || !!pending || !!battle.winner || battle.phase === 'upgrade'}
                   onClick={() => endTurn()}
                 >
                   Kết thúc lượt →
@@ -367,7 +453,7 @@ export function Battle() {
                 onGraveClick={() => setGraveSide(me.side)}
                 hudVariant="player"
                 onReserveClick={
-                  isMyTurn && !pending && !battle.winner && reserve?.alive
+                  !animating && isMyTurn && !pending && !battle.winner && reserve?.alive
                     ? () => {
                         setSwapOpen(true);
                         setPick(null);
@@ -380,7 +466,9 @@ export function Battle() {
 
             {/* right dock — player avatar + HP badge */}
             <div data-avatar-dock className="flex items-end justify-center pb-3">
-              {avatarData && <PlayerAvatar st={me} rules={battle.rules} data={avatarData} />}
+              {avatarData && avatarChar && (
+                <PlayerAvatar key={avatarChar.uid} st={me} rules={battle.rules} data={avatarData} char={avatarChar} />
+              )}
             </div>
 
             <FxLayer battle={battle} stageRef={stageRef} lowFx={lowFx} />
@@ -389,6 +477,7 @@ export function Battle() {
 
         <HandFan
           hand={hand}
+          hiddenUids={hiddenUids}
           cardOf={cardOf}
           dataOf={dataOf}
           handReason={handReason}
@@ -647,6 +736,30 @@ export function Battle() {
           </p>
         </div>
       </Modal>
+
+      {!introDone && (
+        <BattleIntro
+          key={battle.id}
+          battle={battle}
+          cards={initialCards}
+          cardOf={cardOf}
+          dataOf={dataOf}
+          onDone={() => setIntroDoneFor(battle.id)}
+        />
+      )}
+
+      {introDone && drawQueue.length > 0 && (
+        <CardDrawSequence
+          key={drawQueue[0]?.uid ?? 'draw'}
+          cards={drawQueue}
+          cardOf={cardOf}
+          dataOf={dataOf}
+          sideName={me.name}
+          position="bottom"
+          onDone={() => setDrawQueue([])}
+          onSkip={() => setDrawQueue([])}
+        />
+      )}
     </div>
   );
 }
@@ -1102,7 +1215,17 @@ function SpRail({ st }: { st: SideState }) {
   );
 }
 
-function PlayerAvatar({ st, rules, data }: { st: SideState; rules: BattleState['rules']; data: CharacterData }) {
+function PlayerAvatar({
+  st,
+  rules,
+  data,
+  char,
+}: {
+  st: SideState;
+  rules: BattleState['rules'];
+  data: CharacterData;
+  char: CharacterInstance;
+}) {
   const prev = useRef(st.hp);
   const [flash, setFlash] = useState<'hit' | 'heal' | null>(null);
   const [bump, setBump] = useState(0);
@@ -1143,9 +1266,21 @@ function PlayerAvatar({ st, rules, data }: { st: SideState; rules: BattleState['
           imgStyle={{ objectPosition: '50% 14%' }}
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-abyss-950/85 via-transparent to-transparent" />
+        <span
+          title="Nhân vật đang giữ vị trí Chính"
+          className="pointer-events-none absolute left-1 top-1 rounded border border-aurum-400/40 bg-abyss-950/80 px-1 text-[7px] font-bold tracking-[0.16em] text-aurum-200"
+        >
+          MAIN
+        </span>
         <p className="pointer-events-none absolute inset-x-0 bottom-1 truncate px-1 text-center font-display text-[9px] font-bold tracking-wider text-white drop-shadow">
           {st.name}
         </p>
+        {!char.alive && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-abyss-950/80">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-300">Gục</span>
+            {char.reviveIn > 0 && <span className="mt-0.5 text-[8px] font-semibold text-slate-400">Hồi sau {char.reviveIn}</span>}
+          </div>
+        )}
         {flash && (
           <motion.div
             key={bump}
@@ -1184,6 +1319,7 @@ function PlayerAvatar({ st, rules, data }: { st: SideState; rules: BattleState['
 
 function HandFan({
   hand,
+  hiddenUids,
   cardOf,
   dataOf,
   handReason,
@@ -1192,6 +1328,7 @@ function HandFan({
   attackMode,
 }: {
   hand: CardInstance[];
+  hiddenUids: Set<string>;
   cardOf: (cardId: string) => CardData;
   dataOf: (charId: string) => CharacterData;
   handReason: (uid: string) => string | undefined;
@@ -1213,8 +1350,9 @@ function HandFan({
     return () => ro.disconnect();
   }, []);
 
+  const visible = hand.filter((c) => !hiddenUids.has(c.uid));
   const cardW = 124;
-  const n = hand.length;
+  const n = visible.length;
   const avail = Math.max(cardW, width - 48);
   const spread = n > 1 ? Math.max(8, Math.min(72, (avail - cardW) / (n - 1))) : 0;
   const total = cardW + spread * Math.max(0, n - 1);
@@ -1240,11 +1378,11 @@ function HandFan({
             onDrop={(e) => {
               e.preventDefault();
               const uid = e.dataTransfer.getData('text/plain');
-              const inst = hand.find((c) => c.uid === uid);
+              const inst = visible.find((c) => c.uid === uid);
               if (inst) startCard(inst);
             }}
           >
-            {hand.map((inst, i) => {
+            {visible.map((inst, i) => {
               const card = cardOf(inst.cardId);
               const owner = dataOf(inst.charId);
               const reason = handReason(inst.uid);

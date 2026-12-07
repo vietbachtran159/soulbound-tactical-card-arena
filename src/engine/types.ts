@@ -252,6 +252,7 @@ export interface BattleEvent {
   sourceUid?: string;
   amount?: number;
   cardId?: string;
+  cards?: CardInstance[];
   text?: string;
 }
 
